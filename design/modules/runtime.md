@@ -15,7 +15,7 @@ packets, and starts the viewer.
 - kanon diagram: prints the Mermaid overview
 - kanon handoff <slice>: writes design/handoffs/<slice>.md, refuses when check fails for that slice
 - kanon view [view]: starts the server and opens a window, including map and flow/name views
-- flow parsing: optional process headings and trailing (flow: name) references
+- flow parsing: optional stage headings and trailing (flow: name) references
 - flow checking: reject missing targets, self references and indirect nesting cycles; allow shared subflows
 
 ## Failure behavior
@@ -32,7 +32,10 @@ diagram, handoff, and viewer smoke checks on Node 20 on 2026-09-13.
 On 2026-09-14, the nested-flow changes passed the full local suite: 74 tests
 passed and the native Windows test was skipped on macOS. The design checker
 and package dry run also passed. `test/flow.test.js` exercises grouping,
-reference validation, deep nesting, addresses, and responsive layout.
+reference validation, deep nesting and addresses. Since D-016 it also covers
+the comparison with the design as last marked seen. Its tests of the old
+responsive layout went with the process-block renderer, and the narrow
+layout of the new figure has no test.
 
 ## Open questions
 - [x] Is a dependency cycle an error or a warning? Some systems have legitimate cycles through events. Answer: see the [module dependency cycle policy](../../docs/reference.md#agreement-and-handoff), accepted in D-009. (blocks: core-v1)

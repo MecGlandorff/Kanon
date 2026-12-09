@@ -14,8 +14,10 @@ source-code edits alone do not update it.
 
 The skill now instructs the agent to maintain the map during terminal work
 and reconcile questions already answered by accepted instructions or specs.
-The live-work flow makes that loop explicit. Highlighting changes in the
-viewer remains a proposal for the next iteration.
+The live-work flow makes that loop explicit. The flow figure puts each open
+question that cites a step beside that step, and marks what changed in
+steps, stage headings and questions since the engineer last marked the
+design as seen, or since the window opened (D-016).
 
 ## Constraints
 - Zero runtime dependencies. Browser assets are vendored.

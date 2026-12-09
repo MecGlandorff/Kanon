@@ -41,4 +41,6 @@ explains the source of each answer; unresolved choices stay open.
 It also records completed, authorized implementations as built after checking
 the supporting evidence. This does not require a separate sync request.
 
-Change highlighting is a proposed viewer improvement, not existing behavior.
+The viewer marks what changed in steps, stage headings and questions since
+the engineer last marked the design as seen, or since the window opened,
+and keeps the earlier wording of a step or heading under it. See D-016.
