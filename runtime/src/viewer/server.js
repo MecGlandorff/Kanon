@@ -140,6 +140,7 @@ export async function startViewer(directory, { port, view = 'overview', open = t
       response.writeHead(200, { 'Content-Type': asset.type }); response.end(asset.body);
     } else { response.writeHead(404); response.end('Not found'); }
   };
+  let refused;   // the last port the system would not give, and why
   for (let offset = 0; offset < 20 && firstPort + offset <= 65535; offset++) {
     const candidate = firstPort + offset;
     const url = `http://127.0.0.1:${candidate}/#${hash}`;
@@ -157,11 +158,13 @@ export async function startViewer(directory, { port, view = 'overview', open = t
       chosenPort = candidate;
       break;
     } catch (error) {
-      if (error.code !== 'EADDRINUSE') throw error;
+      // Taken, or not to be had: Windows answers EACCES for a port in a range it has set aside.
+      if (!['EADDRINUSE', 'EACCES'].includes(error.code)) throw error;
+      if (error.code === 'EACCES') refused = error;
       server = null;
     }
   }
-  if (!server?.listening) throw new Error(`no available viewer port in ${firstPort}–${Math.min(firstPort + 19, 65535)}`);
+  if (!server?.listening) throw new Error(`no available viewer port in ${firstPort}–${Math.min(firstPort + 19, 65535)}${refused ? `: ${refused.message}` : ''}`);
   let debounce;
   let watcher;
   const heartbeat = setInterval(() => { for (const client of clients) client.write(': alive\n\n'); }, 15000);
