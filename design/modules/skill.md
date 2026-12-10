@@ -1,4 +1,5 @@
 ---
+role: keeps the design in step with the work
 status: built
 uses:
   - runtime: runs check, handoff, and view

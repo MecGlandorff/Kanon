@@ -1,7 +1,8 @@
 ## Scenario
 Inside step 7 of live-work: a design edit reaches the existing browser window
-through the model event stream. The active view, the inner flows opened in
-place and the scroll position stay as they were.
+through the model event stream. The active view, the step and the part
+chosen in the picture, the inner flows opened in place and the scroll
+position stay as they were.
 
 ## Steps
 ### Prepare the snapshot

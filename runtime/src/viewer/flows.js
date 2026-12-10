@@ -1,9 +1,10 @@
 import { childTrail, citedSteps, flowHash, loopText, parentTrail, processBlocks } from '../flow.js';
+import { renderFigure } from './figure.js';
 
-// Draw one flow as a figure from its authored steps. Nothing is inferred and nothing is written.
-// A box is a block of steps, a bracket is a loop, a note in the margin is a question that cites
+// Draw one flow from its authored steps: first as a picture of its parts (figure.js), then every
+// step as text. Nothing is inferred and nothing is written. In the text a box is a block of steps, a bracket is a loop, a note in the margin is a question that cites
 // the step, and a bar is a difference from the design as the engineer last marked it seen.
-export function renderFlow(container, { model, trail, copy, changes = [], opened = new Set(), document = globalThis.document, environment = globalThis }) {
+export function renderFlow(container, { model, trail, copy, changes = [], opened = new Set(), picked = {}, document = globalThis.document, environment = globalThis }) {
   const flow = model.flows.find(item => item.name === trail.at(-1).flow);
   const element = (tag, className = '', text) => {
     const node = document.createElement(tag);
@@ -182,6 +183,8 @@ export function renderFlow(container, { model, trail, copy, changes = [], opened
   container.append(title);
   const scenario = flow.sections.find(item => item.title.toLowerCase() === 'scenario')?.text;
   if (scenario) container.append(prose('p', 'flow-scenario', scenario));
+  const stage = element('div');   // the picture, drawn last so that nothing after it can fail and leave its key listener behind
+  container.append(stage);
   const host = element('section');
   host.setAttribute('aria-label', `Flow ${flow.name}`);
   const key = element('p', 'flow-key');
@@ -222,5 +225,8 @@ export function renderFlow(container, { model, trail, copy, changes = [], opened
     rest.forEach(section => disclosure.append(element('h3', '', section.title), prose('p', '', section.text)));
     container.append(disclosure);
   }
-  return { destroy: () => observer.disconnect() };
+  let picture = { destroy() {} };
+  try { picture = renderFigure(stage, { model, flow, trail, state: picked, asks: number => at(`${flow.name}.${number}`, 'open').map(mark => mark.question), copy, document, environment }); }
+  catch (error) { stage.replaceChildren(element('p', 'diagram-error', `The picture of this flow could not be drawn: ${error.message}`)); }   // the steps below are the design; they stay
+  return { destroy: () => { observer.disconnect(); picture.destroy(); } };
 }

@@ -55,6 +55,48 @@ h2 button { font-weight:inherit; text-decoration:none; }
 .flow-notes { margin:20px 0 0 30px; max-width:86ch; }
 .flow-notes p { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
 .flow-notes h3 { margin-top:14px; }
+/* The picture of a flow, above its steps. A box is a part, an arrow is one step and an arc is a loop.
+   The step the reader is at is drawn heavier and the other arrows lighter. */
+.figure-row { display:flex; flex-wrap:wrap; align-items:flex-start; gap:4px 36px; margin:0 0 22px 30px; }
+.figure-main { min-width:0; max-width:100%; }
+.figure-frame { max-width:100%; overflow-x:auto; padding:2px; }
+.figure { position:relative; }
+.figure svg { position:absolute; inset:0; overflow:visible; }
+.figure-lane { fill:none; stroke:var(--rule); stroke-width:1.25; cursor:pointer; }
+.figure-lane.on { stroke:var(--ink); stroke-width:2.5; }
+.figure-link { fill:none; stroke:var(--rule); stroke-width:1.25; stroke-dasharray:2 4; cursor:pointer; }
+.figure-link.on { stroke:var(--ink); stroke-width:2; } .figure-link.off { stroke:var(--line); }
+.figure-lane.off { stroke:var(--line); }
+.figure-head { fill:var(--rule); } .figure-head-on { fill:var(--ink); } .figure-head-off { fill:var(--line); }
+.figure-number { font-size:12px; text-anchor:middle; fill:var(--ink); stroke:var(--bg); stroke-width:4px; paint-order:stroke; cursor:pointer; }
+.figure-hit { fill:transparent; cursor:pointer; }
+.figure-number.on { font-weight:700; } .figure-number.off { fill:var(--muted); }
+.figure-number.ask,.figure-loop.ask b { fill:var(--accent); color:var(--accent); }
+.figure-loop.off { color:var(--muted); }
+.figure-part { position:absolute; display:flex; flex-direction:column; align-items:flex-start; padding:7px 10px; overflow:hidden; text-align:left; text-decoration:none; background:var(--bg); border:1.25px solid var(--rule); border-radius:2px; }
+.figure-part b { font-weight:650; overflow-wrap:anywhere; }
+.figure-part span { color:var(--muted); font-size:12px; line-height:1.35; }
+.figure-part.outside { border-style:dashed; }
+.figure-part.grey { border-color:var(--line); } .figure-part.grey.on { border-color:var(--ink); }
+.figure-part i { position:absolute; right:8px; bottom:3px; font-style:normal; font-size:15px; color:var(--muted); }
+.figure-part:is(a) { color:inherit; cursor:zoom-in; }
+.figure-part[aria-pressed=true],.figure-part.chosen { box-shadow:inset 0 0 0 1.5px var(--ink); border-color:var(--ink); }
+.figure-in { animation:figure-in .22s ease-out; }
+@keyframes figure-in { from { opacity:0; transform:scale(.9); } }
+@media (prefers-reduced-motion:reduce) { .figure-in { animation:none; } }
+.figure-note { position:absolute; left:0; transform:translateY(-50%); padding:6px 8px; background:var(--wash); font-size:12px; line-height:1.4; cursor:pointer; }
+.figure-note.on { box-shadow:inset 0 0 0 1.5px var(--ink); }
+.figure-note i { display:block; font-style:normal; color:var(--muted); }
+.figure-note p,.figure-loops p { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; margin:0; overflow-wrap:anywhere; }
+.figure-loops { position:absolute; width:150px; background:var(--bg); font-size:12px; line-height:1.4; cursor:pointer; }
+.figure-side { flex:1 1 240px; min-width:240px; max-width:32rem; font-size:13px; }
+.figure-side p { margin:0 0 8px; overflow-wrap:anywhere; }
+.figure-ask { font-size:13px; } .figure-ask b { color:var(--accent); font-weight:650; }
+.figure-range { display:inline-block; min-width:3.4em; color:var(--muted); }
+.figure-steps { display:flex; align-items:baseline; gap:6px; margin-top:8px; max-width:96ch; }
+.figure-turn { flex:none; width:26px; height:26px; border:1.25px solid var(--rule); border-radius:2px; text-decoration:none; }
+.figure-now { margin-left:8px; min-height:3.2em; } .figure-now p { margin:0 0 2px; }
+.figure-key { margin:6px 0 0; max-width:96ch; font-size:13px; color:var(--muted); }
 .reference-button { font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; overflow-wrap:anywhere; }
 .reference-status { position:fixed; left:50%; bottom:25px; transform:translateX(-50%); max-width:90vw; background:var(--ink); color:var(--bg); padding:8px 14px; font-size:13px; z-index:10; overflow-wrap:anywhere; }
 .reference-status:empty { display:none; }

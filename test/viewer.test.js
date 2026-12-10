@@ -125,7 +125,9 @@ test('viewer serves fixed routes and vendored bytes, broadcasts live changes, re
   assert.equal(vendor.body, readFileSync(new URL('../runtime/vendor/mermaid.min.js', import.meta.url), 'utf8'));
   for (const [path, file, type] of [
     ['/flow.js', '../runtime/src/flow.js', 'text/javascript; charset=utf-8'],
+    ['/figure.js', '../runtime/src/figure.js', 'text/javascript; charset=utf-8'],
     ['/viewer/flows.js', '../runtime/src/viewer/flows.js', 'text/javascript; charset=utf-8'],
+    ['/viewer/figure.js', '../runtime/src/viewer/figure.js', 'text/javascript; charset=utf-8'],
     ['/viewer/flows.css', '../runtime/src/viewer/flows.css', 'text/css; charset=utf-8'],
   ]) {
     const asset = await request(base, path);

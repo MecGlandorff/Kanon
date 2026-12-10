@@ -109,6 +109,7 @@
     let times = new Map();     // when each difference from that first appeared
     let changes = [];          // the differences, each with its time
     const opened = new Set();  // inner flows shown in place
+    const picked = {};         // the step and the part chosen in the picture of a flow
     // A time of day, with the date when it is not today.
     const clock = (time = Date.now()) => new Date(time).toLocaleString('en-GB', { ...(new Date(time).toDateString() === new Date().toDateString() ? {} : { month: 'short', day: 'numeric' }), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const cites = question => helpers.citedSteps(question.text, model).length;
@@ -216,7 +217,7 @@
       } catch (error) { host.innerHTML = `<div class="diagram-error"><p>Could not render this diagram: ${escapeHTML(error.message)}</p><pre>${escapeHTML(source)}</pre></div>`; }
     }
     function navigation(view) {
-      const primary = view.startsWith('flow/') ? 'flows' : view;
+      const primary = view.startsWith('flow') ? 'overview' : view;
       const count = (total, word, many = word + 's') => `${total} ${total === 1 ? word : many}`;
       const open = model.questions.filter(question => !question.checked);
       const placed = open.filter(cites).length;
@@ -240,7 +241,7 @@
         if (first) { first.tabIndex = -1; first.focus({ preventScroll: true }); first.scrollIntoView({ block: 'center' }); }
         else location.hash = where.length ? `flow/${encodeURIComponent(where[0])}` : 'questions';
       });
-      const views = [['overview', 'Overview'], ['flows', 'Flows'], ['decisions', 'Decisions'], ['questions', 'Questions for you'], ...(model.slices.length ? [['slices', 'Slices']] : []), ['map', 'Module map']];
+      const views = [['overview', 'Overview'], ['decisions', 'Decisions'], ['questions', 'Questions for you'], ...(model.slices.length ? [['slices', 'Slices']] : []), ['map', 'Module map']];
       document.getElementById('primary-nav').innerHTML = views.map(([name, label]) => `<a href="#${name}" ${primary === name ? 'aria-current="page"' : ''}>${label}</a>`).join('');
       document.getElementById('module-nav').innerHTML = ['proposed','agreed','built'].map(status => {
         const modules = model.modules.filter(module => module.status === status);
@@ -250,11 +251,7 @@
     async function overview(showMap = false) {
       const roots = rootFlows();
       if (!showMap && roots.length) {
-        if (roots.length > 1) heading('Choose a main flow');
-        if (roots.length === 1) await flowsView(`#flow/${encodeURIComponent(roots[0].name)}`, true);
-        else {
-          for (const flow of roots) card(`<h3><a href="#flow/${encodeURIComponent(flow.name)}">${escapeHTML(flow.name)}</a></h3><div class="markdown muted">${markdown(getSection(flow, 'Scenario')?.text)}</div>`);
-        }
+        flowsView(`#flow/${encodeURIComponent(roots[0].name)}`);
         const loose = model.questions.filter(question => !question.checked && !cites(question));
         const settled = changes.filter(change => ['answered', 'dropped'].includes(change.kind) && !change.places.length);
         if (loose.length || settled.length) card(`<h3>Questions for you that cite no step (${loose.length})</h3>${loose.map(questionItem).join('')}${settled.map(settledItem).join('')}`);
@@ -264,7 +261,7 @@
         return;
       }
       const collapsed = model.modules.length > 10 && !showAll;
-      const title = heading('Overview', collapsed ? 'Actors and entry points · select a module to inspect it' : 'Modules and dependencies · select a module to inspect it', model.modules.length > 10 ? `<button id="zoom-toggle">${showAll ? 'Show actors' : 'Show all'}</button>` : '');
+      const title = heading(showMap ? 'Module map' : 'Overview', collapsed ? 'Actors and entry points · select a module to inspect it' : 'Modules and dependencies · select a module to inspect it', model.modules.length > 10 ? `<button id="zoom-toggle">${showAll ? 'Show actors' : 'Show all'}</button>` : '');
       title.querySelector('button')?.addEventListener('click', () => { showAll = !showAll; scheduleRender(true); });
       const panel = card('', 'graph-card');
       if (!model.modules.length || (collapsed && !model.focusedNames.length)) panel.innerHTML = `<p class="empty">${model.modules.length ? 'No actor modules in this view. Choose Show all to see the system.' : 'No modules yet. Add the first module to your design.'}</p>`;
@@ -286,20 +283,20 @@
       const slices = model.slices.filter(slice => slice.modules.includes(name));
       card(`<div class="columns"><div><h3>Flows</h3>${flows.length ? flows.map(flow => `<p><a href="#flow/${encodeURIComponent(flow.name)}">${escapeHTML(flow.name)}</a></p>`).join('') : '<p class="muted">No flows yet.</p>'}</div><div><h3>Slices</h3>${slices.length ? slices.map(slice => `<p><a href="#slices">${escapeHTML(slice.name)}</a> ${badge(slice.done ? 'done' : 'open')}</p>`).join('') : '<p class="muted">No slices yet.</p>'}</div></div>`);
     }
-    function flowsView(hash = null, fromOverview = false) {
-      if (!fromOverview) heading('Flows');
+    // The page of one flow. The main flows, which no other flow opens, are the tabs above it.
+    function flowsView(hash = null) {
       if (!model.flows.length) { card('<p class="empty">No flows yet.</p>'); return; }
       const roots = rootFlows();
       const choices = roots.length ? roots : model.flows;
       let trail;
       try { trail = hash ? helpers.flowTrail(hash, model) : [{ flow: choices[0].name, step: null }]; }
       catch (error) { card(`<p>${escapeHTML(error.message)}</p><a href="#flows">Choose a flow</a>`); return; }
-      if (!fromOverview) {
+      if (choices.length > 1) {
         const tabs = document.createElement('nav'); tabs.className = 'flow-tabs'; tabs.setAttribute('aria-label', 'Main flows');
-        tabs.innerHTML = choices.map(flow => `<a href="#flow/${encodeURIComponent(flow.name)}" ${trail[0].flow === flow.name ? 'aria-current="page"' : ''}>${escapeHTML(flow.name)}</a>`).join(''); content.append(tabs);
+        tabs.innerHTML = choices.map((flow, index) => `<a href="#${index ? `flow/${encodeURIComponent(flow.name)}` : 'overview'}" ${trail[0].flow === flow.name ? 'aria-current="page"' : ''}>${escapeHTML(flow.name)}</a>`).join(''); content.append(tabs);
       }
       if (!roots.length) card('<p class="diagram-error">No main flow: every flow is referenced. Check the design for a nesting cycle.</p>');
-      activeFlow = renderer.renderFlow(content, { model, trail, changes, opened, copy: copyReference });
+      activeFlow = renderer.renderFlow(content, { model, trail, changes, opened, picked, copy: copyReference });
     }
     function decisionsView() {
       heading('Decisions', 'What was chosen and why');

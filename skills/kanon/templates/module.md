@@ -1,6 +1,7 @@
 ---
 status: proposed
 kind: service
+role: what it does, in a few words
 uses: []
 ---
 ## Responsibility

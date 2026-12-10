@@ -68,5 +68,10 @@ test('optional files, defaults, invalid steps, multiple blockers and a completed
   assert.deepEqual(model.questions[0].blocks, ['one', 'two']);
   assert.deepEqual(model.problems.map(item => item.line), [3, 5]);
   assert.deepEqual(model.flows[0].steps.map(step => step.number), [1, 2, 3]);
+  writeFileSync(join(design, 'modules', 'b.md'), '---\nrole: keeps the queue\n---\n');
+  writeFileSync(join(design, 'modules', 'c.md'), '---\nrole: [one, two]\n---\n');
+  const roles = parseDesign(design);
+  assert.deepEqual(roles.modules.map(module => module.role), ['', 'keeps the queue', '']);
+  assert.ok(roles.problems.some(item => item.file.endsWith('c.md') && item.message === 'role must be a scalar'));
   assert.throws(() => parseDesign(join(root, 'missing')), /design folder not found/);
 });

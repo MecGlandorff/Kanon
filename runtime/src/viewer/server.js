@@ -105,7 +105,9 @@ export async function startViewer(directory, { port, view = 'overview', open = t
   const vendor = readFileSync(new URL('../../vendor/mermaid.min.js', import.meta.url));
   const assets = new Map([
     ['/flow.js', { type: 'text/javascript; charset=utf-8', body: readFileSync(new URL('../flow.js', import.meta.url)) }],
+    ['/figure.js', { type: 'text/javascript; charset=utf-8', body: readFileSync(new URL('../figure.js', import.meta.url)) }],
     ['/viewer/flows.js', { type: 'text/javascript; charset=utf-8', body: readFileSync(new URL('flows.js', import.meta.url)) }],
+    ['/viewer/figure.js', { type: 'text/javascript; charset=utf-8', body: readFileSync(new URL('figure.js', import.meta.url)) }],
     ['/viewer/flows.css', { type: 'text/css; charset=utf-8', body: readFileSync(new URL('flows.css', import.meta.url)) }],
   ]);
   const clients = new Set();

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseDesign } from '../runtime/src/parse.js';
 import { check } from '../runtime/src/check.js';
-import { childTrail, citedSteps, differences, flowHash, flowTrail, loopText, mainFlowNames, parentTrail, processBlocks } from '../runtime/src/flow.js';
+import { childTrail, citedSteps, differences, flowHash, flowTrail, insideTrail, loopText, mainFlowNames, parentTrail, processBlocks } from '../runtime/src/flow.js';
 
 function design(t, files) {
   const root = mkdtempSync(join(tmpdir(), 'kanon-flow-'));
@@ -210,4 +210,26 @@ test('only wording counts: no false mark for spacing or a broken loop, and no he
   // A stage that went with all its steps has no row of its own, so its steps name it.
   const cut = design(t, { delivery: seenText.slice(0, seenText.indexOf('\n### Process')) });
   assert.deepEqual([differences(seen, cut)[0].was, differences(seen, cut)[0].stage], ['worker → worker: process parcel', 'Process']);
+});
+
+test('the inside of a part is the nearest flow that a step handed to it opens', () => {
+  const step = (number, from, to, flow) => ({ number, type: 'transfer', from, to, text: 't', flow });
+  const design = { modules: [{ name: 'person', kind: 'human' }], flows: [
+    { name: 'main', steps: [step(1, 'person', 'app'), step(2, 'app', 'search', 'node'), step(3, 'app', 'person', 'report'), step(4, 'app', 'scorer')] },
+    { name: 'node', steps: [step(1, 'search', 'scorer', 'score'), step(2, 'search', 'memory')] },
+    { name: 'score', steps: [step(1, 'scorer', 'weights')] },
+    { name: 'report', steps: [step(1, 'app', 'printer')] },
+    { name: 'other', steps: [step(1, 'bench', 'search'), step(2, 'bench', 'app')] },
+  ] };
+  const at = (trail, part) => { const found = insideTrail(design, trail, part); return found && flowHash(found); };
+  const main = [{ flow: 'main', step: null }];
+  assert.equal(at(main, 'search'), '#flow/main/2/node');
+  assert.equal(at(main, 'scorer'), '#flow/main/2/node/1/score');     // two flows down, through the flow that search opens
+  assert.equal(at(main, 'weights'), '#flow/main/2/node/1/score');    // not in this flow: where it works
+  assert.equal(at(main, 'memory'), '#flow/main/2/node');
+  assert.equal(at(main, 'app'), '#flow/main/3/report');              // handed to a person: opened by the part that hands it over
+  assert.equal(at(main, 'person'), null);
+  assert.equal(at([{ flow: 'main', step: 2 }, { flow: 'node', step: null }], 'search'), null);   // already inside it
+  assert.equal(at([{ flow: 'other', step: null }], 'search'), '#flow/main/2/node');              // drawn under another main flow
+  assert.equal(at([{ flow: 'other', step: null }], 'bench'), null);
 });

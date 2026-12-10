@@ -8,6 +8,7 @@ const page = readFileSync(new URL('../runtime/src/viewer/page.html', import.meta
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const live = /^Live · updated \d\d:\d\d$/;
+const inner = ['/figure.js', '/viewer/figure.js'];   // what the page's two flow assets load in their turn
 
 function runPage(globals, load = async () => {}) {
   const context = createContext(globals);
@@ -130,7 +131,7 @@ function flowClient({ hash = '#module/worker', load, pool = { active: 0 }, stora
     document: {
       getElementById: id => elements.get(id),
       querySelector: selector => elements.get(selector) ?? elements.get('content').querySelectorAll(selector)[0],
-      createElement: makeElement, fonts: { ready: Promise.resolve() },
+      createElement: makeElement, createElementNS: (space, tag) => makeElement(tag), fonts: { ready: Promise.resolve() },
     },
     window, mermaid, location, EventSource: network.EventSource, fetch: network.fetch,
     navigator: { clipboard: { writeText: reference => { copied.push(reference); return Promise.resolve(); } } },
@@ -161,7 +162,8 @@ function flowClient({ hash = '#module/worker', load, pool = { active: 0 }, stora
 test('six module/map windows await both flow assets before SSE and keep flow navigation live', async t => {
   for (const first of ['/flow.js', '/viewer/flows.js']) {
     await t.test(`${first} finishes first`, async t => {
-      const gates = new Map(['/flow.js', '/viewer/flows.js'].map(path => [path, deferred()]));
+      const gates = new Map(['/flow.js', '/viewer/flows.js', ...inner].map(path => [path, deferred()]));
+      inner.forEach(path => gates.get(path).resolve());
       const pool = { active: 0 };
       const imports = [];
       const clients = Array.from({ length: 6 }, (_, index) => flowClient({
@@ -241,7 +243,7 @@ test('six module/map windows await both flow assets before SSE and keep flow nav
         assert.match(client.elements.get('content').children.map(node => node.innerHTML).join('\n'), /Final module edit/);
         assert.deepEqual(client.requests, []);
       }
-      assert.equal(imports.length, 12);
+      assert.equal(imports.length, 6 * (2 + inner.length));   // every asset once for each window
       assert.ok(imports.every(item => item.streams === 0));
     });
   }
@@ -366,7 +368,8 @@ test('a live edit stays marked, across a reload, until the engineer marks the de
 test('either failed flow asset displays a reload error without opening SSE', async t => {
   for (const failed of ['/flow.js', '/viewer/flows.js']) {
     await t.test(failed, async t => {
-      const gates = new Map(['/flow.js', '/viewer/flows.js'].map(path => [path, deferred()]));
+      const gates = new Map(['/flow.js', '/viewer/flows.js', ...inner].map(path => [path, deferred()]));
+      inner.forEach(path => gates.get(path).resolve());
       const client = flowClient({ load: path => gates.get(path).promise });
       t.after(client.unload);
       await flush();
@@ -500,7 +503,7 @@ test('map nodes with escaped and colliding ids navigate to the original module n
   await runPage({
     document: {
       getElementById: id => elements.get(id), querySelector: selector => elements.get(selector),
-      createElement: makeElement, fonts: { ready: Promise.resolve() },
+      createElement: makeElement, createElementNS: (space, tag) => makeElement(tag), fonts: { ready: Promise.resolve() },
     },
     window: { mermaid, scrollX: 0, scrollY: 0, scrollTo() {} }, mermaid, location,
     EventSource: network.EventSource, fetch: network.fetch,
@@ -577,7 +580,7 @@ test('overlapping live renders preserve scroll and let the latest model and rout
       await runPage({
         document: {
           getElementById: id => elements.get(id), querySelector: selector => elements.get(selector),
-          createElement: makeElement, fonts: { ready: Promise.resolve() },
+          createElement: makeElement, createElementNS: (space, tag) => makeElement(tag), fonts: { ready: Promise.resolve() },
         },
         window, mermaid, location,
         EventSource: network.EventSource, fetch: network.fetch,
@@ -622,4 +625,23 @@ test('overlapping live renders preserve scroll and let the latest model and rout
       assert.deepEqual(network.requests, []);
     });
   }
+});
+
+test('the overview is the first main flow, and the step chosen in its picture stays chosen across a live update', async t => {
+  const client = flowClient({ hash: '#overview' });
+  t.after(() => client.unload());
+  await client.ready;
+  client.streams[0].sendModel(processSnapshot('First design'));
+  await flush();
+  assert.match(client.elements.get('primary-nav').innerHTML, /<a href="#overview" aria-current="page">Overview<\/a>/);
+  assert.doesNotMatch(client.elements.get('primary-nav').innerHTML, /#flows/);
+  client.control('Next step').click();
+  assert.match(client.elements.get('content').textContent, /Step 1, 1 of 2 worker → worker Receive: First design/);
+  client.streams[0].sendModel(processSnapshot('Second design'));
+  await flush();
+  assert.match(client.elements.get('content').textContent, /Step 1, 1 of 2 worker → worker Receive: Second design/);
+  client.navigate('#flow/delivery');
+  await flush();
+  assert.match(client.elements.get('primary-nav').innerHTML, /<a href="#overview" aria-current="page">Overview<\/a>/);
+  assert.match(client.elements.get('content').textContent, /Step 1, 1 of 2/);
 });

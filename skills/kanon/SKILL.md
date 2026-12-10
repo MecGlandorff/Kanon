@@ -129,7 +129,15 @@ Missing targets and nesting cycles are errors; shared inner flows are
 allowed. Main flows are derived from the absence of incoming references,
 with no extra frontmatter.
 
-The viewer draws a flow as boxes down the page, with every step visible.
+The viewer shows a flow first as a picture: a box for each module that takes
+part, a numbered arrow for each step between two modules, an arc for a loop,
+and notes on the left for what a `human` sends and gets. The engineer walks through it step by
+step. Give each module a `role:` of a few words in its frontmatter; it stands
+under the module's name in that picture. Write a request and its answer as
+two steps, and keep a main flow to the modules a newcomer must know: detail
+belongs in an inner flow.
+
+Under the picture the viewer draws the flow as boxes down the page, with every step visible.
 Optional `### Stage title` headings inside Steps group adjacent numbered
 steps into one box; an optional paragraph before the first step supplies a
 short summary. Keep step numbers consecutive across headings. Grouping
@@ -146,7 +154,7 @@ marks what changed in steps, stage headings and questions since the engineer
 last marked the design as seen, or since the window opened.
 
 Open a particular flow with `kanon view flow/name`. The overview shows the
-single main flow or offers a choice of main flows. `kanon view map` retains
+first main flow by file name, with a tab for each main flow. `kanon view map` retains
 the module dependency map. Keep the same viewer window during edits.
 
 ## Trust

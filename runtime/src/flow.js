@@ -209,3 +209,29 @@ export function parentTrail(trail, index = trail.length - 2) {
 export function childTrail(trail, step) {
   return [...trail.slice(0, -1), { flow: trail.at(-1).flow, step: step.number }, { flow: step.flow, step: null }];
 }
+
+// Where the inside of a part is drawn: the nearest flow that a step handed to this part opens.
+// For a part that is not in this flow itself, it is the nearest flow the part works in. Looked
+// for through the flows that this flow's steps open, each flow once, then from the other main
+// flows. A step handed to a person is opened by the part that hands it over.
+export function insideTrail(model, trail, part) {
+  const flows = new Map(model.flows.map(flow => [flow.name, flow]));
+  const human = name => model.modules?.find(module => module.name === name)?.kind === 'human';
+  const takes = (flow, name) => (flow?.steps ?? []).some(step => step.from === name || step.to === name);
+  const guest = !takes(flows.get(trail.at(-1).flow), part);
+  const here = new Set(trail.map(item => item.flow));
+  const search = start => {
+    const paths = [start], seen = new Set();
+    for (const path of paths) {
+      for (const step of flows.get(path.at(-1).flow)?.steps ?? []) {
+        const inner = flows.get(step.flow);
+        if (!inner || here.has(inner.name) || path.some(item => item.flow === inner.name)) continue;
+        const next = childTrail(path, step);
+        if (guest ? takes(inner, part) : (human(step.to) ? step.from : step.to) === part) return next;
+        if (!seen.has(inner.name)) { seen.add(inner.name); paths.push(next); }
+      }
+    }
+    return null;
+  };
+  return search(trail) ?? (guest ? null : mainFlowNames(model).filter(name => !here.has(name)).map(name => search([{ flow: name, step: null }])).find(Boolean) ?? null);
+}

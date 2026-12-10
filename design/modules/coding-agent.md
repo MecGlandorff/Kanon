@@ -1,5 +1,6 @@
 ---
 kind: agent
+role: builds one slice from its packet
 status: agreed
 uses:
   - design-folder: reads one handoff packet, writes one Report section

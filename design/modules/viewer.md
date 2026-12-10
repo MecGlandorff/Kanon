@@ -1,5 +1,6 @@
 ---
 kind: service
+role: serves the design as a live page
 status: built
 uses:
   - design-folder: watches for changes
@@ -8,7 +9,10 @@ uses:
 ## Responsibility
 Serve the design as a live page in a standalone window: overview, module
 detail, questions, decisions, slices, flows. Each view has its own URL.
-The flow figure shows every step, the open questions that wait on the
+A flow is shown first as a picture of its parts that the engineer walks
+through step by step, with what the design says about a part one click
+away. A part with a flow of its own is a way into that flow's picture.
+Under it the flow figure shows every step, the open questions that wait on the
 engineer, and what changed in steps, stage headings and questions since the
 engineer last marked the design as seen, or since the window opened.
 
@@ -39,6 +43,19 @@ on macOS. Native Windows and Linux browser launches remain unverified.
 The initial-connection refresh bug was reproduced in Chrome, then verified
 fixed on 2026-09-13. Its regression test is `test/viewer-client.test.js`;
 all 25 tests passed on Node 20.0.0.
+
+The picture of a flow is placed by `runtime/src/figure.js` and drawn by
+`viewer/figure.js`: `test/figure.test.js` covers the placing, on three
+thousand random flows and on the flows of this repository, and
+`test/flow-viewer.test.js` the walk through the steps, the click on a part
+and the step that stays chosen across a live edit. It was looked at in
+Chrome on Windows on 2026-12-09, light and dark, on three designs; no flow
+there has more than seven parts. Other browsers, a screen reader and how a
+flow of twenty parts reads are unverified.
+
+Going into a part is in `runtime/src/flow.js` (`insideTrail`);
+`test/flow-viewer.test.js` covers the links into a part on a minimal
+document.
 
 The flow figure is drawn by `flows.js` and `flows.css`. The comparison with
 the design as last marked seen, the grouping and the addresses are in

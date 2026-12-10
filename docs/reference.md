@@ -71,10 +71,12 @@ ports when occupied. `--port N` chooses the starting port. `--no-open` prints
 the URL without launching a browser.
 
 Views are `overview`, `map`, `module/name`, `flows`, `flow/name`,
-`decisions`, `questions`, and `slices`. The overview shows the system’s main
-flow when there is exactly one, offers a choice when there are several, and
-shows the module dependency map when there are none. The map also remains
-available through **Module map**. For example, `kanon view questions` opens
+`decisions`, `questions`, and `slices`. The overview shows the first main
+flow by file name, with a tab for each main flow when there are several,
+and under it the questions that cite no step, the design errors and the
+constraints. It shows the module dependency map when there is no main flow.
+`flows` shows that first flow alone. The map also remains available through
+**Module map**. For example, `kanon view questions` opens
 another window connected to the same design. The first server stays in its
 terminal; Ctrl+C stops it.
 Pages reconnect after a restart. Changes to design files update connected
@@ -104,6 +106,7 @@ with the actual design. Modules are named by their filename, without `.md`:
 ```markdown
 ---
 kind: agent
+role: runs one job at a time
 status: proposed
 uses:
   - queue: take the next job
@@ -135,8 +138,9 @@ present in their accepted instructions, specs, or decisions, checks off those
 questions, and explains the source. Unresolved choices remain open; observed
 code alone does not grant approval. After authorized implementation, the skill
 also records verified modules as built with evidence and notes untested
-behavior, without waiting for a separate sync request. Kinds change the
-diagram shape:
+behavior, without waiting for a separate sync request. The optional `role`
+is one short line, shown under the module's name in the picture of a flow.
+Kinds change the diagram shape:
 `agent`, `human`, `tool`, `trigger`, `service`, `library`, `store`, `external`;
 other kinds use a rectangle. Every Mermaid node ID starts with `module_`;
 characters outside `[A-Za-z0-9_]` in the module name become underscores.
@@ -167,7 +171,50 @@ participating modules, not files. No handwritten Mermaid is required.
 
 ### Nested flows and stages
 
-The Flows view draws one flow as a figure that reads down the page. Steps
+The page of a flow shows it twice: as a picture of its parts, and under
+that as every step in text.
+
+In the picture a box is a module that takes part, and every step has one
+mark with its number. A step from one module to another is an arrow; an
+answer that comes back is a step of its own, with its own arrow. A step a
+module sends itself and a `repeat from` are an arc over one module, with
+the condition in words. A module stands right of the module that first
+hands it something. Two modules that face each other are joined by straight
+arrows; any other arrow turns through the free space between the columns,
+so no arrow runs through a box.
+
+A module of kind `human` is never drawn as a box. What it sends and gets
+stands in notes on the left, and so does everything that an `external`
+module sends and gets when it starts the flow; a step between two people
+is a note without an arrow. Any other `external` module has a dashed box.
+A module that only takes part inside a flow that a step opens stands under
+the others in a lighter box, with the words "inside" and the module that
+opens that flow. A dotted line joins the two and carries the number of the
+step in which the inner module works. A flow in which only people take
+part has no picture. The picture is placed from the steps and the kinds alone; nothing
+in the design says where a box goes.
+
+The two buttons under the picture and the arrow keys walk through the
+steps, and a click on an arrow, a number, a note or the words over a loop
+goes to that step. The mark of the step is drawn heavier and the other
+arrows lighter, and the step's text, its ID to copy, the flow it opens and
+the questions that cite it stand under the picture. The chosen step stays
+chosen when a live edit renumbers it. With nothing chosen, the stages of
+the flow stand beside the picture. A click on a box shows there what the
+design says the module is responsible for, what it uses and what uses it,
+its open questions and a link to its page. Escape returns to the whole
+picture.
+
+A module that a step hands work to with `(flow: name)` is marked `+` in
+every picture from which that flow can be reached, and a click on it goes
+into the picture of that flow, with the module still chosen. A module in a
+lighter box leads to the flow it works in. A click on the number of a step,
+or that number typed on the keyboard, chooses that step, as the arrow keys
+do. The line above the title leads
+back out, and so does Escape when nothing is chosen. While a step that
+opens a flow is chosen, the modules that work inside it are outlined.
+
+The text draws the flow as a figure that reads down the page. Steps
 grouped under a heading share a box, called a stage on the page; without
 headings each step has its own box. Every step is visible with its
 participants, its fan-out and a step number that copies the step's ID.
@@ -216,9 +263,11 @@ a transfer step. Each stage heading must have at least one numbered step.
 
 The figure also shows what waits on the engineer and what changed. Each
 mark has one meaning, and a key under the figure names the marks in use.
+What changed is marked in the text only.
 
 The one accent colour means the page needs the engineer. In the figure it
-marks an open question from the agent; elsewhere it marks the count of
+marks an open question from the agent, and in the picture the number of a
+step that such a question cites; elsewhere it marks the count of
 those questions, a question that blocks a slice, a design error or a lost
 connection. An open question that cites a step ID is shown beside that step,
 or under it in a narrow window, and a closed inner flow says how many

@@ -1,5 +1,6 @@
 ---
 kind: service
+role: checks the design and starts the viewer
 status: built
 uses:
   - design-folder: reads the design, writes handoffs

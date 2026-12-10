@@ -1,5 +1,6 @@
 ---
 kind: external
+role: shows the page in a window of its own
 status: agreed
 ---
 ## Responsibility
