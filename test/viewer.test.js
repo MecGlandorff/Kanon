@@ -327,3 +327,19 @@ test('startup includes edits during a streaming port probe and cannot be held op
   assert.equal(model.modules.find(module => module.name === 'worker').sections.find(section => section.title === 'Responsibility').text, 'Changed during the startup probe.');
   await instance.stop();
 });
+
+test('a port the system refuses is passed over like an occupied one', async t => {
+  // Windows refuses a port in a range it has set aside with EACCES. A test cannot set such a range
+  // aside, so this runs where the system refuses the ports under 1024 the same way.
+  const refuses = await new Promise(accept => {
+    const server = createServer();
+    server.once('error', error => accept(error.code === 'EACCES'));
+    server.listen(1023, '127.0.0.1', () => server.close(() => accept(false)));
+  });
+  if (!refuses) return t.skip('this system lets the test listen on port 1023');
+  const root = copyFixture(t);
+  const instance = await startViewer(join(root, 'design'), { port: 1023, open: false, log() {} });
+  t.after(() => instance.close());
+  assert.ok(instance.port >= 1024);
+  await assert.rejects(startViewer(join(root, 'design'), { port: 1, open: false, log() {} }), /no available viewer port in 1–20: listen EACCES/);
+});
