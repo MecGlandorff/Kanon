@@ -2,16 +2,20 @@
 
 **Build in the terminal. Watch your system take shape.**
 
-Invoke Kanon in Codex or Claude Code, put the live architecture map on your second
-screen, and keep building. Your coding agent maintains the design as it works, and
-the graph updates automatically. The flow figure shows every step, puts your
-agent's questions beside the steps they cite, marks what changed in steps,
-stage headings and questions since you last marked the design as seen, and
-lets you copy step IDs back into the terminal.
+Invoke Kanon in Codex or Claude Code, put the live picture of your system on
+your second screen, and keep building. Your coding agent maintains the design
+as it works, and the page updates automatically.
 
-![Kanon showing McChess modules, dependencies, and proposed and built statuses](docs/images/kanon-mcchess.png)
+Each flow is one picture: a box for each part, a numbered arrow for each step.
+Walk through the steps, go into a part that has more inside, and ask your
+agent about a part or a step in the bubble under it. Under the picture every
+step stands in text, with your agent's questions beside the steps they cite,
+marks on what changed since you last marked the design as seen, and step IDs
+to copy back into the terminal.
 
-*McChess in Kanon: modules, dependencies, and what's proposed or built.*
+![Kanon showing the flow live-work of its own design as a picture of its parts, with step 7 chosen and a bubble to ask Claude Code about that step](docs/images/kanon-live-work.png)
+
+*Kanon's own design in Kanon: the flow `live-work` at step 7.*
 
 ## Get started
 
