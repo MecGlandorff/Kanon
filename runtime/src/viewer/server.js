@@ -1,13 +1,14 @@
 import { createServer, get } from 'node:http';
 import { accessSync, constants, readFileSync, realpathSync, watch } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
-import { posix, resolve, win32 } from 'node:path';
+import { dirname, posix, resolve, win32 } from 'node:path';
 import { parseDesign } from '../parse.js';
 import { check } from '../check.js';
 import { diagram, nodeIds } from '../diagram.js';
 import { flowHash, flowTrail, mainFlowNames } from '../flow.js';
+import { agentPrompt, agents, runAgent } from './agent.js';
 
 export function defaultPort(designDir) {
   let hash = 0x811c9dc5;
@@ -94,7 +95,7 @@ function viewHash(view, model) {
   throw new Error(`unknown view "${view}"`);
 }
 
-export async function startViewer(directory, { port, view = 'overview', open = true, log = console.log, notice = console.error } = {}) {
+export async function startViewer(directory, { port, view = 'overview', open = true, agent = null, run = runAgent, log = console.log, notice = console.error } = {}) {
   const designDir = resolve(directory);
   let model = snapshot(designDir);
   const hash = viewHash(view, model);
@@ -108,11 +109,41 @@ export async function startViewer(directory, { port, view = 'overview', open = t
     ['/figure.js', { type: 'text/javascript; charset=utf-8', body: readFileSync(new URL('../figure.js', import.meta.url)) }],
     ['/viewer/flows.js', { type: 'text/javascript; charset=utf-8', body: readFileSync(new URL('flows.js', import.meta.url)) }],
     ['/viewer/figure.js', { type: 'text/javascript; charset=utf-8', body: readFileSync(new URL('figure.js', import.meta.url)) }],
+    ['/viewer/talk.js', { type: 'text/javascript; charset=utf-8', body: readFileSync(new URL('talk.js', import.meta.url)) }],
     ['/viewer/flows.css', { type: 'text/css; charset=utf-8', body: readFileSync(new URL('flows.css', import.meta.url)) }],
   ]);
   const clients = new Set();
+  const token = randomBytes(16).toString('hex');   // new at every launch; the page gets it with the design
+  const running = new Set();
   let server;
   let chosenPort;
+  // A question for the engineer's agent. Only this page may ask: the request has to come from
+  // this origin, as JSON, with this launch's token, which a page of another site cannot do unasked.
+  const answer = (request, response) => {
+    const refuse = (status, message) => { response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' }); response.end(message); };
+    const allowed = [`http://127.0.0.1:${chosenPort}`, `http://localhost:${chosenPort}`].includes(request.headers.origin)
+      && request.headers['x-kanon-token'] === token && /^application\/json\b/.test(request.headers['content-type'] ?? '');
+    if (!agent || !allowed) return refuse(403, 'Forbidden');
+    if (running.size >= 2) return refuse(429, 'Two questions are still being answered. Wait for one, or stop it.');
+    let body = '';
+    request.setEncoding('utf8');
+    request.on('data', chunk => { body += chunk; if (body.length > 65536) request.destroy(); });
+    request.on('end', () => {
+      let load, prompt, stop, over = false;
+      try { const asked = JSON.parse(body); load = asked?.load === true; prompt = agentPrompt(model, { ...asked, load }); }
+      catch (error) { return refuse(400, error.message); }
+      if (load && !agents[agent].loads) return refuse(400, `${agents[agent].label} cannot be kept to design/, so it does not add parts from the page.`);
+      if (running.size >= 2) return refuse(429, 'Two questions are still being answered. Wait for one, or stop it.');
+      response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' });
+      stop = run(agent, { cwd: dirname(designDir), prompt, load, tell: event => {
+        response.write(`${JSON.stringify(event)}\n`);
+        if (event.done || event.error) { over = true; running.delete(stop); response.end(); }
+      } });
+      if (over) return;   // it could not start, and said so
+      running.add(stop);
+      response.on('close', () => { if (running.delete(stop)) stop(); });   // the page went away: the agent stops with it
+    });
+  };
   const contentTypes = { html: 'text/html; charset=utf-8', json: 'application/json; charset=utf-8', js: 'text/javascript; charset=utf-8' };
   const requestHandler = (request, response) => {
     const origin = `http://127.0.0.1:${chosenPort}`;
@@ -124,10 +155,12 @@ export async function startViewer(directory, { port, view = 'overview', open = t
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self' 'sha256-${scriptHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${origin} http://localhost:${chosenPort}; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`);
     const route = request.url?.split('?')[0];
+    if (request.method === 'POST' && route === '/ask') { answer(request, response); return; }
     if (request.method !== 'GET') { response.writeHead(404); response.end('Not found'); return; }
     if (route === '/events') {
       response.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
       response.write(': connected\n\n');
+      if (agent) response.write(`event: agent\ndata: ${JSON.stringify({ label: agents[agent].label, loads: Boolean(agents[agent].loads), token })}\n\n`);
       response.write(`event: model\ndata: ${JSON.stringify(model)}\n\n`);
       clients.add(response);
       response.on('close', () => clients.delete(response));
@@ -177,6 +210,7 @@ export async function startViewer(directory, { port, view = 'overview', open = t
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);
     for (const client of clients) client.end();
+    for (const stop of running) stop();
     closing = new Promise(accept => { server.close(accept); server.closeAllConnections(); });
     return closing;
   };

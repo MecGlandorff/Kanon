@@ -4,7 +4,7 @@ import { renderFigure } from './figure.js';
 // Draw one flow from its authored steps: first as a picture of its parts (figure.js), then every
 // step as text. Nothing is inferred and nothing is written. In the text a box is a block of steps, a bracket is a loop, a note in the margin is a question that cites
 // the step, and a bar is a difference from the design as the engineer last marked it seen.
-export function renderFlow(container, { model, trail, copy, changes = [], opened = new Set(), picked = {}, document = globalThis.document, environment = globalThis }) {
+export function renderFlow(container, { model, trail, copy, changes = [], opened = new Set(), picked = {}, agent = null, document = globalThis.document, environment = globalThis }) {
   const flow = model.flows.find(item => item.name === trail.at(-1).flow);
   const element = (tag, className = '', text) => {
     const node = document.createElement(tag);
@@ -226,7 +226,7 @@ export function renderFlow(container, { model, trail, copy, changes = [], opened
     container.append(disclosure);
   }
   let picture = { destroy() {} };
-  try { picture = renderFigure(stage, { model, flow, trail, state: picked, asks: number => at(`${flow.name}.${number}`, 'open').map(mark => mark.question), copy, document, environment }); }
+  try { picture = renderFigure(stage, { model, flow, trail, state: picked, asks: number => at(`${flow.name}.${number}`, 'open').map(mark => mark.question), copy, agent, document, environment }); }
   catch (error) { stage.replaceChildren(element('p', 'diagram-error', `The picture of this flow could not be drawn: ${error.message}`)); }   // the steps below are the design; they stay
   return { destroy: () => { observer.disconnect(); picture.destroy(); } };
 }

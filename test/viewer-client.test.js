@@ -8,7 +8,7 @@ const page = readFileSync(new URL('../runtime/src/viewer/page.html', import.meta
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const live = /^Live · updated \d\d:\d\d$/;
-const inner = ['/figure.js', '/viewer/figure.js'];   // what the page's two flow assets load in their turn
+const inner = ['/figure.js', '/viewer/figure.js', '/viewer/talk.js'];   // what the page's two flow assets load in their turn
 
 function runPage(globals, load = async () => {}) {
   const context = createContext(globals);
@@ -644,4 +644,24 @@ test('the overview is the first main flow, and the step chosen in its picture st
   await flush();
   assert.match(client.elements.get('primary-nav').innerHTML, /<a href="#overview" aria-current="page">Overview<\/a>/);
   assert.match(client.elements.get('content').textContent, /Step 1, 1 of 2/);
+});
+
+test('the page hands the agent that started the viewer to the picture, and forgets it when a viewer without one takes over', async t => {
+  const client = flowClient({ hash: '#flow/delivery/7/inspect' });
+  t.after(() => client.unload());
+  await client.ready;
+  const part = () => descendants(client.elements.get('content')).find(node => node.id === 'part:worker');
+  client.streams[0].sendModel(processSnapshot('First design'));
+  await flush();
+  const asks = () => descendants(client.elements.get('content')).some(node => node.attributes['aria-label'] === 'Ask Claude Code about worker' && node.tagName === 'input');
+  part().click();
+  assert.equal(asks(), false);   // no agent: nothing to ask
+  client.streams[0].emit('agent', JSON.stringify({ label: 'Claude Code', loads: true, token: 'secret' }));
+  client.streams[0].sendModel(processSnapshot('Second design'));
+  await flush();
+  assert.equal(asks(), true);
+  client.streams[0].emit('open');   // the viewer was started again, and says nothing of an agent
+  client.streams[0].sendModel(processSnapshot('Third design'));
+  await flush();
+  assert.equal(asks(), false);
 });

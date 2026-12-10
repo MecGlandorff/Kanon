@@ -68,7 +68,11 @@ Here `kanon` means the wrapper above; no global executable is installed.
 The viewer binds only to `127.0.0.1`. It chooses a stable repository-specific
 port between 4700 and 4899, reuses a matching server, and tries up to twenty
 ports when occupied. `--port N` chooses the starting port. `--no-open` prints
-the URL without launching a browser.
+the URL without launching a browser. `--agent claude`, `--agent codex` or
+`--agent none` names the coding agent the page may ask. Without it the
+viewer uses Claude Code when it was started in a Claude Code session, and
+offers nothing to ask otherwise. A viewer that is already running keeps the
+agent it was started with.
 
 Views are `overview`, `map`, `module/name`, `flows`, `flow/name`,
 `decisions`, `questions`, and `slices`. The overview shows the first main
@@ -213,6 +217,39 @@ or that number typed on the keyboard, chooses that step, as the arrow keys
 do. The line above the title leads
 back out, and so does Escape when nothing is chosen. While a step that
 opens a flow is chosen, the modules that work inside it are outlined.
+
+When a coding agent started the viewer, a bubble hangs under the chosen
+module, or, when no module is chosen, under the chosen step, which it
+states; walking through the steps with the arrow keys moves it along. A
+question typed there goes to that agent, which the viewer starts
+in the repository for this one question with tools that only read. What it
+is reading and then its answer appear in the bubble; the answer is marked
+as an answer and is not part of the design. A follow-up carries the last
+four questions and answers of that module or step along, shortened, and
+all of them stay in the page until it is closed. For a module whose inside the design does not describe, the
+bubble offers to have Claude Code read the code and add it, where a step of
+the flow hands work to that module. Only then may
+the agent write, and only under `design/`: it adds a flow, a module file
+for a part the design lacks, and the `(flow: name)` that opens it on a step
+handed to that module, and the page shows the result as a change. Read what
+it wrote before relying on it; what was written stays when a run is
+stopped. Codex only answers: its writing sandbox is the whole working tree
+and cannot be kept to `design/`.
+
+Claude Code runs with `--restricted`, without the engineer's settings and
+MCP servers, and with the tools named here only; a Claude Code that does
+not know that option does not start, and the bubble shows what it said.
+Codex runs in its read-only sandbox and keeps the engineer's Codex
+configuration, so what is set up there, such as an MCP server, is not
+switched off.
+
+No page of another site can ask: a question must carry the viewer's own
+origin, a token made when the viewer started, and JSON. Another program on
+the same machine can read that token from the viewer and ask as well; the
+viewer listens on `127.0.0.1` only. At most two questions run at once, and
+closing the page or the viewer stops them. Each question uses the
+engineer's own agent and its usual cost; the viewer sets no limit on how
+many are asked.
 
 The text draws the flow as a figure that reads down the page. Steps
 grouped under a heading share a box, called a stage on the page; without

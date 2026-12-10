@@ -1,12 +1,14 @@
 import { placeFlow } from '../figure.js';
 import { childTrail, flowHash, insideTrail, loopText, parentTrail, processBlocks } from '../flow.js';
+import { renderTalk } from './talk.js';
 
 // Draw one flow as a picture of its parts. A box is a part, an arrow is one step with its number,
 // an arc over a part is a loop, and a note on the left is what a person sends or gets. The reader
 // walks through the steps or picks a part; `state` holds which, so the page shows the same after a
 // live update. `asks` gives the open questions that cite a step. A part marked + has a flow of its
-// own and is a link into it. Authored text reaches the page as text only.
-export function renderFigure(container, { model, flow, trail, state, asks, copy, document, environment }) {
+// own and is a link into it; `agent`, when the viewer was started by one, answers questions about
+// the chosen part or the chosen step in a bubble beside it (talk.js). Authored text reaches the page as text only.
+export function renderFigure(container, { model, flow, trail, state, asks, copy, agent, document, environment }) {
   const said = step => step && (step.type === 'repeat' ? `repeat ${step.text}` : `${step.from} ${step.to} ${step.text}`);
   // The chosen step is known by what it says, so it stays chosen when a live update renumbers it.
   const entered = state.enter?.flow === flow.name ? state.enter.part : null;   // the part that was clicked to get here stays chosen
@@ -64,6 +66,8 @@ export function renderFigure(container, { model, flow, trail, state, asks, copy,
     return found;
   };
 
+  // Whether the design says anywhere what happens inside a part: a step handed to it opens a flow.
+  const opens = name => model.flows.some(item => item.steps.some(step => step.flow && (human(step.to) ? step.from : step.to) === name));
 
   const picture = element('div', `figure${entered ? ' figure-in' : ''}`);
   picture.style.setProperty('width', `${placed.width}px`);
@@ -218,15 +222,70 @@ export function renderFigure(container, { model, flow, trail, state, asks, copy,
         side.append(line);
       }
     }
+    speak();
   }
 
   const row = element('div', 'figure-row');
   const main = element('div', 'figure-main');   // the steps stay under the picture when the side text moves below it
+  const bubble = element('div', 'figure-bubble');
+  bubble.setAttribute('role', 'group');
+  let spoken;   // what the bubble is drawn for; it is drawn again only for something else, so what is being typed stays
+  // The bubble is about the chosen part, else about the chosen step. It hangs under the name of the
+  // part, also when the part is a tall one, or under the number of the step, so that it is in sight
+  // beside what it is about. What stands under the picture moves down to stay readable.
+  let fit = () => {};   // puts the bubble within what is in sight; again once the picture is on the page, and when the window changes
+  const speak = () => {
+    const part = agent && state.part && placed.parts.find(item => item.name === state.part);
+    const step = agent && !part && flow.steps.find(item => item.number === state.step);
+    const key = part ? `part ${part.name}` : step ? `step ${flow.name} ${said(step)}` : null;   // by what the step says, as the chosen step is kept: a renumbering leaves its talk with it
+    if (key === spoken) return;
+    spoken = key;
+    bubble.replaceChildren();
+    bubble.hidden = !key;
+    let at = null, subject, more = [];   // more: further places the bubble points at
+    if (part) {
+      at = [part.x + 22, part.y + Math.min(part.h, 84) + 12];
+      subject = { key, name: part.name, part: part.name, unknown: Boolean(moduleOf(part.name)) && !part.grey && !human(part.name) && !opens(part.name) && flow.steps.some(item => item.type === 'transfer' && (human(item.to) ? item.from : item.to) === part.name) };
+    } else if (step) {
+      const lane = placed.lanes.find(item => item.step === step.number), loop = placed.loops.find(item => item.steps.includes(step.number)), note = placed.notes.find(item => item.step === step.number);
+      const box = loop && placed.parts.find(item => item.name === loop.part);
+      // Under the arrow, under the names of its two parts and under the inner parts it reaches, so that the step itself stays in sight.
+      const lit = step.flow ? reach(step.flow) : null, reached = placed.parts.filter(item => item.grey && lit?.has(item.name)), inner = reached.map(item => item.y + item.h);
+      const names = placed.parts.filter(item => step.type === 'transfer' && [step.from, step.to].includes(item.name)).map(item => item.y + Math.min(item.h, 84));
+      at = lane ? [lane.at[0], Math.max(lane.at[1] + 2, ...lane.points.map(point => point[1]), ...names) + 12] : box ? [box.x + 22, box.y + Math.min(box.h, 84) + 12] : [30, (note?.y ?? 0) + 44];
+      at[1] = Math.max(at[1], ...inner.map(foot => foot + 12), ...(note ? [note.y + 50] : []));   // a note stands 40 to each side of its line at most
+      // A step that reaches inner parts hangs under them and points at each of them.
+      if (reached.length) [at[0], ...more] = reached.map(item => item.x + 22).sort((a, b) => a - b);
+      const handed = step.type === 'transfer' ? (human(step.to) ? step.from : step.to) : loop?.part ?? flow.steps[0].from;
+      subject = { key, name: `step ${step.number}`, part: handed, step: true, lead: prose('p', '', step.type === 'repeat' ? loopText(step) : `${step.from} → ${step.to}${times(step)}: ${step.text}`, String(step.number)) };
+    }
+    const settle = () => turns.style.setProperty('margin-top', `${Math.max(8, at ? at[1] + 14 + (bubble.offsetHeight ?? 0) - placed.height : 0)}px`);
+    if (!key) { state.shown = null; fit = () => {}; return settle(); }
+    const tips = more.map(x => [x, element('i', 'figure-tip')]);
+    // Within what is in sight of the picture: a narrow window shows only part of a wide one.
+    fit = () => {
+      const along = frame.scrollLeft || 0, left = Math.max(0, Math.min(at[0] - 22 - along, Math.min(placed.width, main.clientWidth || placed.width) - 380));
+      bubble.style.setProperty('left', `${left + 2}px`);
+      bubble.style.setProperty('--tip', `${Math.max(10, Math.min(at[0] - along - left, 358))}px`);
+      for (const [x, tip] of tips) { const here = x - along - left; tip.hidden = here < 10 || here > 362; tip.style.setProperty('left', `${here}px`); }   // not when it would stand beside the bubble
+      settle();
+    };
+    bubble.style.setProperty('top', `${at[1]}px`);
+    fit();
+    bubble.setAttribute('aria-label', `Ask ${agent.label} about ${subject.name}`);
+    renderTalk(bubble, { subject, flow: flow.name, step: () => state.step, agent, state, settle, element, prose, button, environment, close: () => part ? pick(part.name) : show(null) });
+    bubble.append(...tips.map(([, tip]) => tip));
+    // What was just chosen brings its bubble into the window, once the page has settled; a live update does not move the page.
+    const fresh = state.shown !== key;
+    state.shown = key;
+    environment.requestAnimationFrame?.(() => { fit(); if (fresh) bubble.scrollIntoView?.({ block: 'nearest' }); });
+  };
   const frame = element('div', 'figure-frame');
   frame.append(picture);
+  frame.addEventListener('scroll', () => fit());   // a wide picture moved sideways takes the bubble along
   const key = element('p', 'figure-key', [
     'A box is a part: click one to read what it does. An arrow is one step, with its number; an answer that comes back is a step of its own.',
-    'Click a number, or type it, to go to that step.',
+    'Click a number, or type it, to go to that step.' + (agent ? ` In the bubble under the chosen step or part you ask ${agent.label} about it.` : ''),
     placed.notes.length && 'A note on the left is what a person or an outside service sends or gets.',
     placed.loops.length && 'An arc over a part is a loop.',
     placed.parts.some(part => part.outside) && 'A dashed box is outside the system.',
@@ -234,7 +293,7 @@ export function renderFigure(container, { model, flow, trail, state, asks, copy,
     placed.links.length && 'A part in a lighter box works inside the part it names, in the step whose number stands on the dotted line between them.',
     flow.steps.some(step => asks(step.number).length) && 'A coloured number has a question for you.',
   ].filter(Boolean).join(' '));
-  main.append(frame, turns, key);
+  main.append(frame, bubble, turns, key);
   row.append(main, side);
   container.append(row);
   update();
@@ -260,6 +319,8 @@ export function renderFigure(container, { model, flow, trail, state, asks, copy,
       else if (trail.length > 1 && environment.location) environment.location.hash = flowHash(parentTrail(trail));
     }
   };
+  const resized = () => fit();
   environment.addEventListener?.('keydown', keys);
-  return { destroy: () => { environment.removeEventListener?.('keydown', keys); clearTimeout(waiting); } };
+  environment.addEventListener?.('resize', resized);
+  return { destroy: () => { environment.removeEventListener?.('keydown', keys); environment.removeEventListener?.('resize', resized); clearTimeout(waiting); delete state.repaint; } };
 }

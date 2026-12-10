@@ -80,7 +80,7 @@
     <nav id="primary-nav" class="nav" aria-label="Views"></nav>
     <nav id="module-nav" class="nav" aria-label="Modules"></nav>
     <div id="connection" class="connection"><span>Connecting…</span></div>
-    <p class="sidebar-note">Read-only view. Design with your agent in the repository.</p>
+    <p class="sidebar-note">The viewer writes nothing. Design with your agent in the repository.</p>
   </aside>
   <main>
     <header class="header"><h1 id="system-name">Kanon</h1><div id="purpose" class="lead markdown"></div><dl id="status" class="status"></dl></header>
@@ -109,6 +109,7 @@
     let times = new Map();     // when each difference from that first appeared
     let changes = [];          // the differences, each with its time
     const opened = new Set();  // inner flows shown in place
+    let agent = null;          // the coding agent that started the viewer, when it can be asked from the page
     const picked = {};         // the step and the part chosen in the picture of a flow
     // A time of day, with the date when it is not today.
     const clock = (time = Date.now()) => new Date(time).toLocaleString('en-GB', { ...(new Date(time).toDateString() === new Date().toDateString() ? {} : { month: 'short', day: 'numeric' }), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -296,7 +297,7 @@
         tabs.innerHTML = choices.map((flow, index) => `<a href="#${index ? `flow/${encodeURIComponent(flow.name)}` : 'overview'}" ${trail[0].flow === flow.name ? 'aria-current="page"' : ''}>${escapeHTML(flow.name)}</a>`).join(''); content.append(tabs);
       }
       if (!roots.length) card('<p class="diagram-error">No main flow: every flow is referenced. Check the design for a nesting cycle.</p>');
-      activeFlow = renderer.renderFlow(content, { model, trail, changes, opened, picked, copy: copyReference });
+      activeFlow = renderer.renderFlow(content, { model, trail, changes, opened, picked, agent, copy: copyReference });
     }
     function decisionsView() {
       heading('Decisions', 'What was chosen and why');
@@ -388,7 +389,8 @@
     function connect() {
       if (unloaded) return;
       eventSource = new EventSource('/events');
-      eventSource.onopen = () => { backoff = 500; };
+      eventSource.onopen = () => { backoff = 500; agent = null; };   // a viewer that was started again says anew which agent it has
+      eventSource.addEventListener('agent', event => { try { agent = JSON.parse(event.data); } catch { agent = null; } });
       eventSource.addEventListener('model', event => {
         try {
           model = JSON.parse(event.data); compare(); scheduleRender(true); connection(true);

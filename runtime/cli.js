@@ -9,7 +9,7 @@ const usage = `Kanon — design together, hand off agreed work
 kanon check
 kanon diagram [--flow <name>]
 kanon handoff <slice>
-kanon view [overview|map|module/<name>|flows|flow/<name>|decisions|questions|slices] [--port N] [--no-open]
+kanon view [overview|map|module/<name>|flows|flow/<name>|decisions|questions|slices] [--port N] [--no-open] [--agent claude|codex|none]
 
 Run from the repository containing design/. Node 20 or newer.`;
 
@@ -30,6 +30,9 @@ async function main(args) {
       const value = args.shift();
       if (options.port !== undefined || !/^\d+$/.test(value ?? '') || Number(value) < 1 || Number(value) > 65535) throw new Error('--port must be an integer from 1 to 65535');
       options.port = Number(value);
+    } else if (command === 'view' && argument === '--agent') {
+      if (options.agent !== undefined || !args.length) throw new Error('--agent requires one name');
+      options.agent = args.shift();
     } else if (argument.startsWith('-')) throw new Error(`unknown option "${argument}"`);
     else positional.push(argument);
   }
@@ -49,7 +52,8 @@ async function main(args) {
     else console.log(result.path);
   } else {
     const { startViewer } = await import('./src/viewer/server.js');
-    await startViewer(model.designDir, { ...options, view: positional[0] ?? 'overview' });
+    const { chooseAgent } = await import('./src/viewer/agent.js');
+    await startViewer(model.designDir, { ...options, agent: chooseAgent(options.agent), view: positional[0] ?? 'overview' });
   }
 }
 

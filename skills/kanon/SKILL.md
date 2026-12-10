@@ -84,7 +84,13 @@ On Windows use `scripts/kanon.ps1` with the same arguments. `view` keeps a
 local server running; stop its owning process with Ctrl+C when finished.
 Repeated invocations reuse that repository's server and open another view.
 Use `--no-open` to print its URL, or `--port N` to choose the starting port.
-The viewer is read-only; make design edits in the files.
+The viewer writes nothing; make design edits in the files. Add
+`--agent claude` or `--agent codex`, naming yourself, so the engineer can
+ask about a part in the page: the viewer then starts a separate run of you
+for each question, with tools that only read. With Claude Code the
+engineer can also have that run add the inside of a part to `design/` from
+the page; read such an addition with them like any other change before
+building on it.
 
 ## Files and flows
 

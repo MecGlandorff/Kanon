@@ -317,29 +317,152 @@ test('a part with a flow of its own is a link into it, and the part stays chosen
   assert.equal(ui.environment.location.hash, '#flow/daily-run');
 });
 
+test('the bubble under a chosen part asks the agent and shows its answer; a part with nothing inside can be loaded', async () => {
+  const ui = surface(), picked = {}, current = model(), sent = [];
+  current.modules = [{ name: 'worker', kind: 'service', uses: [], sections: [] }, { name: 'tracker', kind: 'service', uses: [], sections: [] }];
+  let feed;
+  ui.environment.TextDecoder = TextDecoder;
+  ui.environment.AbortController = AbortController;
+  ui.environment.fetch = async (path, options) => {
+    sent.push({ path, ...options, body: JSON.parse(options.body) });
+    return { ok: true, body: { getReader: () => ({ read: () => new Promise((accept, reject) => {
+      feed = lines => accept(lines ? { value: new TextEncoder().encode(lines) } : { done: true });
+      options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+    }) }) } };
+  };
+  const settled = () => new Promise(accept => setImmediate(accept));
+  const bubble = () => all(ui.container, 'figure-bubble')[0];
+  const input = () => descendants(bubble()).find(node => node.tagName === 'input');
+  const submit = text => { input().value = text; descendants(bubble()).find(node => node.tagName === 'form').events.submit({ preventDefault() {} }); };
+
+  draw(ui, { model: current, picked });
+  assert.equal(all(ui.container, 'figure-bubble').length, 1);
+  assert.equal(bubble().hidden, true);   // no agent started this viewer: nothing to ask
+  ui.container.replaceChildren();
+  const agent = { label: 'Claude Code', token: 'secret', loads: true };
+  const shown = name => (all(ui.container, name)[0] ?? descendants(bubble()).find(node => node.tagName === 'button' && node.textContent === name)).hidden === false;
+  draw(ui, { model: current, picked, agent });
+  const worker = () => all(ui.container, 'figure-part').find(node => node.children[0].textContent === 'worker');
+  worker().click();
+  assert.equal(bubble().hidden, false);
+  assert.equal(input().placeholder, 'Ask Claude Code about worker');
+  // The bubble hangs under the name of the part, not under the foot of a tall one, so that it is in sight.
+  const px = (node, side) => parseInt(node.style.values[side], 10);
+  assert.equal(px(bubble(), 'top'), px(worker(), 'top') + Math.min(px(worker(), 'height'), 84) + 12);
+  assert.match(bubble().textContent, /The design does not say yet what happens inside worker\. Have Claude Code read the code and add it/);
+  assert.deepEqual([shown('figure-offer'), shown('Stop'), shown('Close')], [true, false, true]);
+
+  submit('What does it <b>sort</b>?');
+  await settled();
+  assert.deepEqual([sent[0].path, sent[0].method, sent[0].headers['X-Kanon-Token'], sent[0].headers['Content-Type']], ['/ask', 'POST', 'secret', 'application/json']);
+  assert.deepEqual(sent[0].body, { part: 'worker', flow: 'daily-run', step: null, about: 'part', question: 'What does it <b>sort</b>?', load: false, earlier: [] });
+  assert.match(bubble().textContent, /What does it <b>sort<\/b>\?Claude Code starts …/);
+  assert.deepEqual([shown('Stop'), shown('Close')], [true, false]);
+  const stopper = descendants(bubble()).find(node => node.textContent === 'Stop');
+  submit('A second question while the first runs');
+  await settled();
+  assert.equal(sent.length, 1);
+  input().value = '';
+  feed('{"text":"I will look."}\n{"doing":"reads src/worker.js"}\n{"text":"It sorts by `rules`'); await settled();
+  assert.match(bubble().textContent, /Claude Code reads src\/worker\.js …/);
+  assert.doesNotMatch(bubble().textContent, /I will look/);   // what it said before it went to read was not the answer
+  assert.equal(descendants(bubble()).find(node => node.textContent === 'Stop'), stopper);   // the same button while the answer arrives
+  feed('.\\n\\nNot verified: the tests."}\n{"done":true}\n'); await settled();
+  assert.match(bubble().textContent, /It sorts by rules\.Not verified: the tests\.\d+ s · 1 look in the repository · an answer, not part of the design/);
+  assert.equal(input().placeholder, 'Ask a follow-up');
+
+  // A live update draws the page again: what was asked and answered is still there, and the next question carries it.
+  ui.container.replaceChildren();
+  draw(ui, { model: current, picked, agent });
+  assert.match(bubble().textContent, /It sorts by rules\./);
+  control(ui.container, 'Next step').click();   // the step chosen when the question is sent goes with it
+  submit('And then?');
+  await settled();
+  assert.equal(sent[1].body.step, 1);
+  assert.deepEqual(sent[1].body.earlier, [{ question: 'What does it <b>sort</b>?', answer: 'It sorts by `rules`.\n\nNot verified: the tests.' }]);
+  feed('{"error":"Claude Code stopped with code 1."}\n'); await settled();
+  assert.match(bubble().textContent, /And then\?Claude Code stopped with code 1\./);
+
+  descendants(bubble()).find(node => node.tagName === 'button' && node.textContent.startsWith('Have Claude Code')).click();
+  await settled();
+  assert.deepEqual([sent[2].body.load, sent[2].body.part, sent[2].body.earlier.length], [true, 'worker', 1]);
+  feed('{"done":true}\n'); await settled();
+  assert.equal(shown('figure-offer'), false);
+  assert.match(bubble().textContent, /Claude Code reads the repository\. To add a part it writes under design\/, and nowhere else\./);   // no longer "changes nothing"
+  // Stop ends the request, and with it the agent.
+  submit('One more?');
+  await settled();
+  descendants(bubble()).find(node => node.textContent === 'Stop').click();
+  await settled();
+  assert.equal(sent[3].signal.aborted, true);
+  assert.match(bubble().textContent, /One more\?Stopped\./);
+  // An agent that cannot be kept to design/ is not offered a part to load, nor is a part that has an inside.
+  ui.container.replaceChildren();
+  draw(ui, { model: current, picked: { ...picked, talks: undefined }, agent: { label: 'Codex', token: 'secret', loads: false } });
+  assert.equal(shown('figure-offer'), false);
+  ui.container.replaceChildren();
+  draw(ui, { model: current, picked, agent });
+  descendants(bubble()).find(node => node.tagName === 'button' && node.textContent === 'Close').click();
+  // With the part let go, the bubble is about the step that is chosen; closing that lets go of the step.
+  assert.deepEqual([bubble().hidden, bubble().attributes['aria-label']], [false, 'Ask Claude Code about step 1']);
+  descendants(bubble()).find(node => node.tagName === 'button' && node.textContent === 'Close').click();
+  assert.equal(bubble().hidden, true);
+});
+
+test('walking through the steps brings a bubble to each step, in which the agent is asked about that step', async () => {
+  const ui = surface(), picked = {}, sent = [];
+  ui.environment.TextDecoder = TextDecoder;
+  ui.environment.AbortController = AbortController;
+  ui.environment.fetch = async (path, options) => { sent.push(JSON.parse(options.body)); return { ok: true, body: { getReader: () => ({ read: () => new Promise(() => {}) }) } }; };
+  draw(ui, { picked, agent: { label: 'Claude Code', token: 'secret', loads: true } });
+  const bubble = () => all(ui.container, 'figure-bubble')[0];
+  const input = () => descendants(bubble()).find(node => node.tagName === 'input');
+  assert.equal(bubble().hidden, true);
+  control(ui.container, 'Next step').click();
+  assert.deepEqual([bubble().hidden, bubble().attributes['aria-label'], input().placeholder], [false, 'Ask Claude Code about step 1', 'Ask Claude Code about step 1']);
+  assert.match(bubble().textContent, /^1 operator → worker ×8: Keep <b>literal markup<\/b> & identifiers\./);   // the bubble states the step it stands beside
+  assert.equal(all(ui.container, 'figure-offer')[0].hidden, true);   // a step is not loaded
+  assert.equal(all(bubble(), 'figure-tip').length, 0);
+  const first = [bubble().style.values.left, bubble().style.values.top];
+  input().value = 'a draft';
+  input().events.input();
+  control(ui.container, 'Next step').click();
+  assert.equal(bubble().attributes['aria-label'], 'Ask Claude Code about step 2');
+  assert.equal(all(bubble(), 'figure-tip').length, 1);   // step 2 reaches two inner parts: the bubble points at both
+  assert.notDeepEqual([bubble().style.values.left, bubble().style.values.top], first);   // it moves with the step
+  assert.equal(input().value, '');
+  input().value = 'Why here?';
+  descendants(bubble()).find(node => node.tagName === 'form').events.submit({ preventDefault() {} });
+  await new Promise(accept => setImmediate(accept));
+  assert.deepEqual(sent[0], { part: 'tracker', flow: 'daily-run', step: 2, about: 'step', question: 'Why here?', load: false, earlier: [] });
+  control(ui.container, 'Previous step').click();
+  assert.equal(input().value, 'a draft');   // what was typed at a step is still there on the way back
+});
+
 test('the number of a step, clicked or typed, goes to that step as the arrow keys do', () => {
   const ui = surface(), picked = {};
   let keys;
   ui.environment.location = { hash: '' };
   ui.environment.addEventListener = (type, listener) => { if (type === 'keydown') keys = listener; };
-  draw(ui, { picked });
-  const at = () => [picked.step, picked.part ?? null, ui.environment.location.hash];
-  assert.match(all(ui.container, 'figure-key')[0].textContent, /Click a number, or type it, to go to that step\./);
+  draw(ui, { picked, agent: { label: 'Claude Code', token: 'secret', loads: true } });
+  const bubble = () => all(ui.container, 'figure-bubble')[0];
+  const at = () => [picked.step, picked.part ?? null, bubble().attributes['aria-label'], ui.environment.location.hash];
+  assert.match(all(ui.container, 'figure-key')[0].textContent, /Click a number, or type it, to go to that step\. In the bubble under the chosen step or part you ask Claude Code about it\./);
   classed(ui.container, 'figure-number')[0].click();
-  assert.deepEqual(at(), [1, null, '']);
+  assert.deepEqual(at(), [1, null, 'Ask Claude Code about step 1', '']);
   // Step 2 opens a flow: its number chooses the step all the same, and so does the number on a dotted line.
   classed(ui.container, 'figure-hit')[1].click();   // the room around a number takes the click too
-  assert.deepEqual(at(), [2, null, '']);
+  assert.deepEqual(at(), [2, null, 'Ask Claude Code about step 2', '']);
   assert.equal(classed(ui.container, 'figure-hit').length, 4);
   keys({ key: '1' });
-  assert.deepEqual(at(), [1, null, '']);
+  assert.deepEqual(at(), [1, null, 'Ask Claude Code about step 1', '']);
   classed(ui.container, 'figure-number off').at(-1).click();
-  assert.deepEqual(at(), [2, null, '']);
+  assert.deepEqual(at(), [2, null, 'Ask Claude Code about step 2', '']);
   keys({ key: '7' });   // no such step
   keys({ key: '1', target: { tagName: 'INPUT' } });   // typed into a field
   assert.equal(picked.step, 2);
-  // A part that was clicked stays chosen while a number is chosen, as it does with the arrow keys.
+  // A part that was clicked keeps its bubble while a number is chosen, as it does with the arrow keys.
   all(ui.container, 'figure-part').find(node => node.children[0].textContent === 'worker').click();
   keys({ key: '1' });
-  assert.deepEqual(at(), [1, 'worker', '']);
+  assert.deepEqual(at(), [1, 'worker', 'Ask Claude Code about worker', '']);
 });
