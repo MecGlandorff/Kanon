@@ -7,6 +7,8 @@ import { diagram, nodeIds } from '../runtime/src/diagram.js';
 const page = readFileSync(new URL('../runtime/src/viewer/page.html', import.meta.url), 'utf8');
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 const flush = () => new Promise(resolve => setImmediate(resolve));
+const live = /^Live · updated \d\d:\d\d$/;
+const inner = ['/figure.js', '/viewer/figure.js', '/viewer/talk.js'];   // what the page's two flow assets load in their turn
 
 function runPage(globals, load = async () => {}) {
   const context = createContext(globals);
@@ -31,7 +33,7 @@ function runPage(globals, load = async () => {}) {
 
 function snapshot(responsibility) {
   return {
-    name: 'Workshop', findings: [], flows: [], slices: [],
+    name: 'Workshop', findings: [], flows: [], slices: [], questions: [],
     modules: [{ name: 'worker', status: 'built', uses: [], file: 'design/modules/worker.md',
       sections: [{ title: 'Responsibility', text: responsibility }] }],
   };
@@ -39,14 +41,17 @@ function snapshot(responsibility) {
 
 function element(tagName = 'div') {
   const node = {
-    tagName, children: [], innerHTML: '', ownText: '', scrollTop: 0, style: {}, attributes: {}, listeners: {}, className: '',
+    tagName, children: [], innerHTML: '', ownText: '', scrollTop: 0, style: { setProperty(name, value) { this[name] = String(value); } }, attributes: {}, listeners: {}, className: '',
     get textContent() { return this.ownText + this.children.map(child => child.textContent).join(''); },
     set textContent(value) { this.ownText = String(value); this.innerHTML = ''; this.children = []; },
-    append(...children) { this.children.push(...children); },
-    replaceChildren(...children) { this.ownText = ''; this.innerHTML = ''; this.children = children; },
+    append(...children) { this.children.push(...children.map(child => typeof child === 'string' ? { textContent: child, children: [], attributes: {}, className: '' } : child)); },
+    replaceChildren(...children) { this.ownText = ''; this.innerHTML = ''; this.children = []; this.append(...children); },
     setAttribute(name, value) { this.attributes[name] = value; },
     addEventListener(type, callback) { this.listeners[type] = callback; },
     querySelector(tag) { return descendants(this).find(child => child.tagName === tag) ?? null; },
+    querySelectorAll(selector) { return descendants(this).filter(child => child.className.split(' ').includes(selector.slice(1))); },
+    getBoundingClientRect() { return { top: 0, bottom: 0, height: 0 }; },
+    focus() {}, scrollIntoView() { this.scrolled = true; },
     click() { if (!this.disabled) this.listeners.click?.(); },
     lastElementChild: { textContent: '' },
   };
@@ -95,7 +100,7 @@ function processSnapshot(label) {
   return model;
 }
 
-function flowClient({ hash = '#module/worker', load, pool = { active: 0 } } = {}) {
+function flowClient({ hash = '#module/worker', load, pool = { active: 0 }, storage } = {}) {
   const svg = {
     style: {}, getBBox: () => ({ x: 0, y: 0, width: 400, height: 200 }),
     setAttribute() {}, removeAttribute() {}, querySelectorAll: () => [],
@@ -107,24 +112,26 @@ function flowClient({ hash = '#module/worker', load, pool = { active: 0 } } = {}
     node.insertAdjacentHTML = (position, html) => { node.innerHTML += html; };
     return node;
   };
-  const elements = new Map(['content', 'system-name', 'counts', 'primary-nav', 'module-nav', 'connection', 'reference-status', '.sidebar'].map(id => [id, makeElement('div')]));
+  const elements = new Map(['content', 'system-name', 'purpose', 'status', 'seen', 'changed', 'primary-nav', 'module-nav', 'connection', 'reference-status', '.sidebar'].map(id => [id, makeElement('div')]));
   elements.get('content').textContent = 'Loading the design…';
   elements.get('connection').lastElementChild.textContent = 'Connecting…';
   const listeners = {};
   const location = {
     get hash() { return hash; },
-    set hash(value) { hash = value; queueMicrotask(() => listeners.hashchange?.()); },
+    set hash(value) { hash = value.startsWith('#') ? value : `#${value}`; queueMicrotask(() => listeners.hashchange?.()); },
   };
   const window = { scrollX: 0, scrollY: 0, scrollTo(x, y) { this.scrollX = x; this.scrollY = y; } };
   const mermaid = { initialize() {}, render: async () => ({ svg: '<svg></svg>' }) };
   window.mermaid = mermaid;
   const network = transport({ opened: () => { pool.active++; }, closed: () => { pool.active--; } });
   const copied = [];
+  const observers = { active: 0 };
   let retry;
   const ready = runPage({
     document: {
-      getElementById: id => elements.get(id), querySelector: selector => elements.get(selector),
-      createElement: makeElement, fonts: { ready: Promise.resolve() },
+      getElementById: id => elements.get(id),
+      querySelector: selector => elements.get(selector) ?? elements.get('content').querySelectorAll(selector)[0],
+      createElement: makeElement, createElementNS: (space, tag) => makeElement(tag), fonts: { ready: Promise.resolve() },
     },
     window, mermaid, location, EventSource: network.EventSource, fetch: network.fetch,
     navigator: { clipboard: { writeText: reference => { copied.push(reference); return Promise.resolve(); } } },
@@ -132,10 +139,10 @@ function flowClient({ hash = '#module/worker', load, pool = { active: 0 } } = {}
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     addEventListener: (type, callback) => { listeners[type] = callback; },
     setTimeout: callback => { retry = callback; }, clearTimeout: () => { retry = undefined; },
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, ResizeObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class { observe() { observers.active++; } disconnect() { observers.active--; } }, ...(storage ? { sessionStorage: storage } : {}),
   }, load);
   return {
-    ...network, copied, elements, window, location, ready,
+    ...network, copied, observers, elements, window, location, ready,
     navigate: hash => { location.hash = hash; },
     unload: () => listeners.beforeunload(),
     retry: () => { const callback = retry; retry = undefined; callback(); },
@@ -144,13 +151,19 @@ function flowClient({ hash = '#module/worker', load, pool = { active: 0 } } = {}
       assert.ok(node, `Missing control: ${label}`);
       return node;
     },
+    link: text => {
+      const node = descendants(elements.get('content')).find(child => child.tagName === 'a' && child.textContent === text);
+      assert.ok(node, `Missing link: ${text}`);
+      return node;
+    },
   };
 }
 
 test('six module/map windows await both flow assets before SSE and keep flow navigation live', async t => {
   for (const first of ['/flow.js', '/viewer/flows.js']) {
     await t.test(`${first} finishes first`, async t => {
-      const gates = new Map(['/flow.js', '/viewer/flows.js'].map(path => [path, deferred()]));
+      const gates = new Map(['/flow.js', '/viewer/flows.js', ...inner].map(path => [path, deferred()]));
+      inner.forEach(path => gates.get(path).resolve());
       const pool = { active: 0 };
       const imports = [];
       const clients = Array.from({ length: 6 }, (_, index) => flowClient({
@@ -188,8 +201,8 @@ test('six module/map windows await both flow assets before SSE and keep flow nav
       }
       await flush();
       for (const client of clients) {
-        client.control('Inspect Receive work').click();
-        client.control('Open inspect inside step 7').click();
+        assert.match(client.elements.get('content').textContent, /Receive: Initial design.*Inspect the work\.inspect: 1 step/);
+        client.navigate(client.link('inspect').href);
         client.streams[0].sendModel(processSnapshot('Obsolete edit'));
         client.streams[0].sendModel(processSnapshot('Latest edit'));
       }
@@ -208,9 +221,7 @@ test('six module/map windows await both flow assets before SSE and keep flow nav
       }
       await flush();
       for (const client of clients) {
-        const detail = descendants(client.elements.get('content')).find(node => node.className === 'flow-detail');
-        assert.match(detail.textContent, /Receive: Latest edit/);
-        assert.doesNotMatch(detail.textContent, /Inspect the work/);
+        assert.match(client.elements.get('content').textContent, /Receive: Latest edit.*Inspect the work\./);
         client.streams[0].emit('error');
         assert.equal(client.elements.get('connection').lastElementChild.textContent, 'Reconnecting…');
       }
@@ -222,9 +233,8 @@ test('six module/map windows await both flow assets before SSE and keep flow nav
       await flush();
       assert.equal(pool.active, 6);
       for (const client of clients) {
-        const detail = descendants(client.elements.get('content')).find(node => node.className === 'flow-detail');
-        assert.match(detail.textContent, /Receive: Reconnected edit/);
-        assert.equal(client.elements.get('connection').lastElementChild.textContent, 'Live');
+        assert.match(client.elements.get('content').textContent, /Receive: Reconnected edit/);
+        assert.match(client.elements.get('connection').lastElementChild.textContent, live);
         client.navigate('#module/worker');
         client.streams[1].sendModel(processSnapshot('Final module edit'));
       }
@@ -233,7 +243,7 @@ test('six module/map windows await both flow assets before SSE and keep flow nav
         assert.match(client.elements.get('content').children.map(node => node.innerHTML).join('\n'), /Final module edit/);
         assert.deepEqual(client.requests, []);
       }
-      assert.equal(imports.length, 12);
+      assert.equal(imports.length, 6 * (2 + inner.length));   // every asset once for each window
       assert.ok(imports.every(item => item.streams === 0));
     });
   }
@@ -254,7 +264,7 @@ test('a live edit that changes the parent reference visibly invalidates the nest
   client.streams[0].sendModel(changed);
   await flush();
   assert.equal(client.location.hash, '#flow/delivery/7/inspect');
-  assert.equal(descendants(content).filter(node => node.className.includes('flow-process')).length, 0);
+  assert.equal(descendants(content).filter(node => node.className.includes('flow-figure')).length, 0);
   const rendered = content.children.map(node => node.innerHTML).join('\n');
   assert.match(rendered, /Step 7 does not open &quot;inspect&quot;/);
   assert.match(rendered, /<a href="#flows">Choose a flow<\/a>/);
@@ -265,10 +275,101 @@ test('a live edit that changes the parent reference visibly invalidates the nest
   assert.match(content.textContent, /Inspect: Restored reference/);
 });
 
+test('a live edit stays marked, across a reload, until the engineer marks the design as seen', async t => {
+  const kept = new Map();
+  const storage = { getItem: key => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); } };
+  const ask = (text, checked = false) => ({ text, checked, blocks: [], owner: 'system', ownerType: 'system', file: 'design/system.md', line: 4 });
+  const design = (label, answered = false, designDir = '/work/parcels/design') => {
+    const model = processSnapshot(label);
+    model.designDir = designDir;
+    model.questions = [ask(`Is one inspection enough? See #delivery.7.${answered ? ' Answer: yes.' : ''}`, answered), ask('Is the receipt kept? See #delivery.1.'), ask('Who owns the queue?')];
+    return model;
+  };
+  const open = async (model, hash = '#overview') => {
+    const client = flowClient({ hash, storage });
+    t.after(client.unload);
+    await client.ready;
+    client.streams[0].sendModel(model);
+    await flush();
+    return client;
+  };
+  const status = client => client.elements.get('status').innerHTML;
+  const shown = client => client.elements.get('content').textContent;
+  const cards = client => client.elements.get('content').children.map(node => node.innerHTML).join('\n');
+
+  const first = await open(design('Initial design'));
+  assert.match(status(first), /<a class="act" href="#questions">3 questions<\/a> from your agent: 2 beside the step they cite, 1 that cite no step\. Answer in the terminal, in your own words\./);
+  assert.match(status(first), /the steps, stage headings and questions in the design are as they were when this window opened at \d\d:\d\d/);
+  assert.match(shown(first), /For you Is one inspection enough\? See #delivery\.7\./);
+  assert.match(cards(first), /Questions for you that cite no step \(1\)<\/h3>.*Who owns the queue\?/);
+
+  first.streams[0].sendModel(design('Edited design', true));
+  await flush();
+  assert.match(status(first), /<strong>3 changes<\/strong><\/button> since this window opened at \d\d:\d\d: 2 steps, 1 answer, in <a href="#flow\/delivery">delivery<\/a>, <a href="#flow\/inspect">inspect<\/a> · <button id="seen" title="[^"]+">mark as seen<\/button>/);
+  assert.match(shown(first), /Receive: Edited designUntil \d\d:\d\d: Receive: Initial design/);
+  assert.match(shown(first), /inspect: 1 step · show here · 1 change inside/);
+  assert.match(shown(first), /Answered \d\d:\d\d Is one inspection enough\? See #delivery\.7\. Answer: yes\./);
+  assert.equal(first.observers.active, 1);
+  // The count goes to the first mark on the page, or to the flow that has it.
+  first.elements.get('changed').click();
+  assert.match(descendants(first.elements.get('content')).find(node => node.scrolled).textContent, /^1worker → workerReceive: Edited design/);
+  first.navigate('#questions');
+  await flush();
+  assert.equal(first.observers.active, 0);
+  assert.match(cards(first), /class="question changed"><p class="muted"><strong>Answered \d\d:\d\d<\/strong> Is one inspection enough\?/);
+  first.elements.get('changed').click();
+  await flush();
+  assert.equal(first.location.hash, '#flow/delivery');
+  assert.match(shown(first), /Until \d\d:\d\d: Receive: Initial design/);
+
+  // A difference that goes away is forgotten, so it gets a new time if it comes back. While a file cannot be read in full, it is kept.
+  first.streams[0].sendModel({ ...design('Initial design'), findings: [{ code: 'parse', file: 'flows/delivery.md', line: 1, message: 'a step cannot be read' }] });
+  await flush();
+  assert.equal(JSON.parse(kept.get('kanon-seen /work/parcels/design')).times.length, 3);
+  first.streams[0].sendModel(design('Initial design'));
+  await flush();
+  assert.deepEqual(JSON.parse(kept.get('kanon-seen /work/parcels/design')).times, []);
+  first.streams[0].sendModel(design('Edited design', true));
+  await flush();
+
+  const reloaded = await open(design('Edited design', true));
+  assert.match(status(reloaded), /<strong>3 changes<\/strong>/);
+  assert.match(shown(reloaded), /Until \d\d:\d\d: Receive: Initial design/);
+  reloaded.elements.get('seen').click();
+  await flush();
+  assert.match(status(reloaded), /the steps, stage headings and questions in the design are as they were when you marked it seen at \d\d:\d\d/);
+  assert.doesNotMatch(shown(reloaded), /Until|Answered/);
+
+  // Each design folder has its own baseline.
+  const other = await open(design('Another project', false, '/work/other/design'));
+  assert.match(status(other), /the steps, stage headings and questions in the design are as they were when this window opened at \d\d:\d\d/);
+  assert.doesNotMatch(shown(other), /Until/);
+  const again = await open(design('Edited design', true));
+  assert.match(status(again), /the steps, stage headings and questions in the design are as they were when you marked it seen at \d\d:\d\d/);
+
+  // A kept baseline that this page cannot read must not stop the design from showing.
+  kept.set('kanon-seen /work/parcels/design', JSON.stringify({ seen: { designDir: '/work/parcels/design', when: 1 }, times: [] }));
+  const unreadable = await open(design('Edited design', true));
+  assert.match(status(unreadable), /the steps, stage headings and questions in the design are as they were when this window opened at \d\d:\d\d/);
+  assert.match(shown(unreadable), /Receive: Edited design/);
+
+  // With no flow to show, a change in a question is still on a page, and the count goes there.
+  const bare = (answered = false) => ({ ...snapshot('worker'), designDir: '/work/bare/design', map: 'flowchart LR', focusedMap: 'flowchart LR', focusedNames: [], nodeIds: {}, decisions: [], questions: [ask('Who owns the queue?', answered)] });
+  const flowless = await open(bare());
+  flowless.streams[0].sendModel(bare(true));
+  await flush();
+  assert.match(status(flowless), /<strong>1 change<\/strong>.*: 1 answer/);
+  flowless.elements.get('changed').click();
+  await flush();
+  assert.equal(flowless.location.hash, '#questions');
+  assert.match(cards(flowless), /<strong>Answered \d\d:\d\d<\/strong> Who owns the queue\?/);
+});
+
 test('either failed flow asset displays a reload error without opening SSE', async t => {
   for (const failed of ['/flow.js', '/viewer/flows.js']) {
     await t.test(failed, async t => {
-      const gates = new Map(['/flow.js', '/viewer/flows.js'].map(path => [path, deferred()]));
+      const gates = new Map(['/flow.js', '/viewer/flows.js', ...inner].map(path => [path, deferred()]));
+      inner.forEach(path => gates.get(path).resolve());
       const client = flowClient({ load: path => gates.get(path).promise });
       t.after(client.unload);
       await flush();
@@ -310,7 +411,7 @@ test('unloading during bootstrap prevents late streams and error messages', asyn
 
 test('six live windows render initial, updated, and reconnected stream models without model requests', async () => {
   const clients = Array.from({ length: 6 }, () => {
-    const elements = new Map(['content', 'system-name', 'counts', 'primary-nav', 'module-nav', 'connection', '.sidebar'].map(id => [id, element()]));
+    const elements = new Map(['content', 'system-name', 'purpose', 'status', 'primary-nav', 'module-nav', 'connection', '.sidebar'].map(id => [id, element()]));
     const window = { scrollX: 0, scrollY: 0, scrollTo(x, y) { this.scrollX = x; this.scrollY = y; } };
     const location = { hash: '#module/worker' };
     const network = transport();
@@ -340,7 +441,7 @@ test('six live windows render initial, updated, and reconnected stream models wi
     assert.equal(client.location.hash, '#module/worker');
     assert.equal(client.window.scrollY, 120 + index);
     assert.equal(client.elements.get('.sidebar').scrollTop, 60 + index);
-    assert.equal(client.elements.get('connection').lastElementChild.textContent, 'Live');
+    assert.match(client.elements.get('connection').lastElementChild.textContent, live);
     assert.deepEqual(client.requests, []);
   }
 
@@ -373,7 +474,7 @@ test('six live windows render initial, updated, and reconnected stream models wi
     assert.equal(client.location.hash, '#module/worker');
     assert.equal(client.window.scrollY, 120 + index);
     assert.equal(client.elements.get('.sidebar').scrollTop, 60 + index);
-    assert.equal(client.elements.get('connection').lastElementChild.textContent, 'Live');
+    assert.match(client.elements.get('connection').lastElementChild.textContent, live);
     assert.deepEqual(client.requests, []);
   }
 });
@@ -395,14 +496,14 @@ test('map nodes with escaped and colliding ids navigate to the original module n
     setAttribute() {}, removeAttribute() {}, querySelectorAll: () => nodes,
   };
   const makeElement = () => ({ ...element(), querySelector: selector => selector === 'svg' ? svg : null, insertAdjacentHTML() {} });
-  const elements = new Map(['content', 'system-name', 'counts', 'primary-nav', 'module-nav', 'connection', '.sidebar'].map(id => [id, makeElement()]));
+  const elements = new Map(['content', 'system-name', 'purpose', 'status', 'primary-nav', 'module-nav', 'connection', '.sidebar'].map(id => [id, makeElement()]));
   const mermaid = { initialize() {}, render: async () => ({ svg: '<svg></svg>' }) };
   const location = { hash: '#overview' };
   const network = transport();
   await runPage({
     document: {
       getElementById: id => elements.get(id), querySelector: selector => elements.get(selector),
-      createElement: makeElement, fonts: { ready: Promise.resolve() },
+      createElement: makeElement, createElementNS: (space, tag) => makeElement(tag), fonts: { ready: Promise.resolve() },
     },
     window: { mermaid, scrollX: 0, scrollY: 0, scrollTo() {} }, mermaid, location,
     EventSource: network.EventSource, fetch: network.fetch,
@@ -452,7 +553,7 @@ test('overlapping live renders preserve scroll and let the latest model and rout
           insertAdjacentHTML(position, value) { this.innerHTML += value; },
         };
       };
-      const elements = new Map(['content', 'system-name', 'counts', 'primary-nav', 'module-nav', 'connection'].map(id => {
+      const elements = new Map(['content', 'system-name', 'purpose', 'status', 'primary-nav', 'module-nav', 'connection'].map(id => {
         const node = makeElement(); node.id = id; return [id, node];
       }));
       elements.set('.sidebar', sidebar);
@@ -479,7 +580,7 @@ test('overlapping live renders preserve scroll and let the latest model and rout
       await runPage({
         document: {
           getElementById: id => elements.get(id), querySelector: selector => elements.get(selector),
-          createElement: makeElement, fonts: { ready: Promise.resolve() },
+          createElement: makeElement, createElementNS: (space, tag) => makeElement(tag), fonts: { ready: Promise.resolve() },
         },
         window, mermaid, location,
         EventSource: network.EventSource, fetch: network.fetch,
@@ -524,4 +625,43 @@ test('overlapping live renders preserve scroll and let the latest model and rout
       assert.deepEqual(network.requests, []);
     });
   }
+});
+
+test('the overview is the first main flow, and the step chosen in its picture stays chosen across a live update', async t => {
+  const client = flowClient({ hash: '#overview' });
+  t.after(() => client.unload());
+  await client.ready;
+  client.streams[0].sendModel(processSnapshot('First design'));
+  await flush();
+  assert.match(client.elements.get('primary-nav').innerHTML, /<a href="#overview" aria-current="page">Overview<\/a>/);
+  assert.doesNotMatch(client.elements.get('primary-nav').innerHTML, /#flows/);
+  client.control('Next step').click();
+  assert.match(client.elements.get('content').textContent, /Step 1, 1 of 2 worker → worker Receive: First design/);
+  client.streams[0].sendModel(processSnapshot('Second design'));
+  await flush();
+  assert.match(client.elements.get('content').textContent, /Step 1, 1 of 2 worker → worker Receive: Second design/);
+  client.navigate('#flow/delivery');
+  await flush();
+  assert.match(client.elements.get('primary-nav').innerHTML, /<a href="#overview" aria-current="page">Overview<\/a>/);
+  assert.match(client.elements.get('content').textContent, /Step 1, 1 of 2/);
+});
+
+test('the page hands the agent that started the viewer to the picture, and forgets it when a viewer without one takes over', async t => {
+  const client = flowClient({ hash: '#flow/delivery/7/inspect' });
+  t.after(() => client.unload());
+  await client.ready;
+  const part = () => descendants(client.elements.get('content')).find(node => node.id === 'part:worker');
+  client.streams[0].sendModel(processSnapshot('First design'));
+  await flush();
+  const asks = () => descendants(client.elements.get('content')).some(node => node.attributes['aria-label'] === 'Ask Claude Code about worker' && node.tagName === 'input');
+  part().click();
+  assert.equal(asks(), false);   // no agent: nothing to ask
+  client.streams[0].emit('agent', JSON.stringify({ label: 'Claude Code', loads: true, token: 'secret' }));
+  client.streams[0].sendModel(processSnapshot('Second design'));
+  await flush();
+  assert.equal(asks(), true);
+  client.streams[0].emit('open');   // the viewer was started again, and says nothing of an agent
+  client.streams[0].sendModel(processSnapshot('Third design'));
+  await flush();
+  assert.equal(asks(), false);
 });

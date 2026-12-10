@@ -7,87 +7,83 @@
   <title>Kanon · System design</title>
   <link rel="stylesheet" href="/viewer/flows.css">
   <style>
-    :root { color-scheme: light dark; --bg:#f5f6f8; --panel:#fff; --nav:#f9fafb; --ink:#202b3b; --muted:#667085; --line:#e1e6ed; --accent:#285bc5; --tint:#eaf0fc; --red:#b42318; --red-bg:#fff2f0; --green:#16805a; --shadow:0 2px 7px #16243a04; }
-    @media (prefers-color-scheme:dark) { :root { --bg:#10151d; --panel:#181f2a; --nav:#141b25; --ink:#e4eaf3; --muted:#a2aec0; --line:#2b3748; --accent:#91b2ff; --tint:#223455; --red:#ffb4a9; --red-bg:#3b2427; --green:#78d6b4; --shadow:none; } }
+    /* Ink on paper. The accent colour means the page needs you: a question, a design error or a lost connection. Links are underlined ink. */
+    :root { color-scheme: light dark; --bg:#fff; --ink:#191d24; --muted:#4b5563; --line:#dfe3e8; --rule:#4a5361; --accent:#c2410c; --wash:#f4f5f7; }
+    @media (prefers-color-scheme:dark) { :root { --bg:#12161c; --ink:#e6e9ee; --muted:#a3adba; --line:#2b333f; --rule:#93a0b0; --accent:#ff9466; --wash:#1b212a; } }
     * { box-sizing:border-box; }
-    body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
-    a { color:var(--accent); text-decoration:none; }
-    a:hover { text-decoration:underline; }
-    button { font:inherit; cursor:pointer; border:1px solid var(--line); border-radius:7px; background:var(--panel); color:var(--ink); padding:6px 12px; }
-    button:hover { border-color:var(--accent); }
-    :focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
-    .sidebar { width:232px; height:100vh; position:fixed; inset:0 auto 0 0; overflow:auto; background:var(--nav); border-right:1px solid var(--line); padding:26px 17px 20px; }
-    .brand { display:flex; align-items:center; gap:11px; padding:0 11px 27px; font-size:19px; font-weight:750; letter-spacing:-.5px; }
-    .brand-mark { display:grid; place-items:center; width:31px; height:31px; border-radius:9px; background:var(--ink); color:var(--nav); font-size:18px; }
-    .nav a { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; margin:2px 0; color:var(--muted); border-radius:7px; }
-    .nav a:hover { background:var(--tint); text-decoration:none; color:var(--ink); }
-    .nav a[aria-current=page] { background:var(--tint); color:var(--accent); font-weight:650; }
-    .nav-label { margin:25px 12px 7px; font-size:10px; font-weight:750; color:var(--muted); letter-spacing:1.4px; text-transform:uppercase; }
-    .module-link { gap:8px; font-size:12px; overflow-wrap:anywhere; }
-    .module-link span:last-child { margin-right:auto; }
-    .dot { width:7px; height:7px; flex:0 0 7px; border-radius:50%; display:inline-block; background:#d6a136; }
-    .dot.agreed { background:#5c8fec; } .dot.built { background:#43b484; }
-    .connection { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:11px; margin:27px 12px 0; }
-    .connection .dot { background:var(--green); } .connection.offline .dot { background:#d6a136; }
-    .sidebar-note { font-size:11px; color:var(--muted); padding:8px 12px; margin:0; }
-    main { margin-left:232px; padding:36px 42px 64px; max-width:1560px; }
-    .eyebrow { color:var(--muted); font-size:10px; letter-spacing:1.8px; text-transform:uppercase; font-weight:700; margin-bottom:4px; }
-    h1 { font-size:27px; font-weight:680; letter-spacing:-.7px; line-height:1.25; margin:0; overflow-wrap:anywhere; }
-    h2 { font-size:19px; line-height:1.4; font-weight:650; margin:0 0 13px; letter-spacing:-.25px; }
-    h3 { font-size:14px; font-weight:650; margin:0 0 8px; }
-    .header { display:flex; align-items:center; gap:18px; justify-content:space-between; padding-bottom:27px; border-bottom:1px solid var(--line); margin-bottom:29px; }
-    .counts { display:flex; flex-wrap:wrap; gap:7px; justify-content:flex-end; }
-    .count { color:var(--muted); font-size:11px; border:1px solid var(--line); padding:4px 9px; border-radius:6px; white-space:nowrap; }
-    .count strong { color:var(--ink); margin-right:3px; font-weight:650; }
-    .count.errors { color:var(--red); background:var(--red-bg); border-color:transparent; }
-    .count.errors strong { color:var(--red); }
-    .view-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:17px; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; font-variant-numeric:tabular-nums; }
+    a,button { color:inherit; text-decoration:underline; text-decoration-color:color-mix(in srgb,currentColor 40%,transparent); text-underline-offset:2px; }
+    a:hover,button:hover { text-decoration-color:currentColor; }
+    button { font:inherit; cursor:pointer; background:none; border:0; padding:0; }
+    :focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+    .sidebar { width:200px; height:100vh; position:fixed; inset:0 auto 0 0; overflow:auto; border-right:1px solid var(--line); padding:28px 20px; font-size:13px; }
+    .brand { font-weight:700; margin-bottom:16px; }
+    .nav a { display:block; padding:3px 0; color:var(--muted); text-decoration:none; overflow-wrap:anywhere; }
+    .nav a:hover { color:var(--ink); text-decoration:underline; }
+    .nav a[aria-current=page] { color:var(--ink); font-weight:650; }
+    .nav-label { margin:20px 0 4px; color:var(--muted); }
+    .module-link { font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; }
+    .connection,.sidebar-note { color:var(--muted); margin:20px 0 0; }
+    .connection.offline { color:var(--accent); }
+    .sidebar-note { margin-top:6px; }
+    main { margin-left:200px; padding:28px 36px 64px; max-width:1320px; }
+    h1 { font-size:20px; font-weight:700; line-height:1.3; margin:0 0 6px; overflow-wrap:anywhere; }
+    h2 { font-size:17px; font-weight:650; line-height:1.35; margin:0 0 6px; overflow-wrap:anywhere; }
+    h3 { font-size:15px; font-weight:650; margin:0 0 6px; }
+    .header { padding-bottom:14px; border-bottom:1px solid var(--ink); margin-bottom:22px; max-width:calc(30px + 72rem); }
+    .lead { font-size:15px; max-width:80ch; margin-bottom:10px; }
+    .lead:empty { display:none; }
+    .status { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:1px 18px; margin:0; font-size:13px; }
+    .status dt { color:var(--muted); }
+    .status dd { margin:0; }
+    .act { color:var(--accent); font-weight:650; }
+    .view-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:14px; }
     .view-heading h2 { margin:0; }
-    .subtitle { color:var(--muted); font-size:12px; margin:3px 0 0; }
-    .card { background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:23px 25px; margin:0 0 18px; box-shadow:var(--shadow); }
-    .graph-card { padding:26px 18px 17px; }
+    .subtitle { color:var(--muted); font-size:13px; margin:2px 0 0; max-width:86ch; }
+    .card { padding:16px 0; border-top:1px solid var(--line); max-width:86ch; }
+    .graph-card { max-width:none; }
     .diagram { display:flex; justify-content:center; overflow-x:auto; min-height:80px; }
     .diagram svg { display:block; flex-shrink:0; height:auto; }
     .diagram .node[role=link] { cursor:pointer; }
     .diagram .node[role=link]:hover { filter:brightness(.96); }
-    .diagram .node[role=link]:focus { outline:none; filter:drop-shadow(0 0 3px var(--accent)); }
-    .legend { display:flex; justify-content:center; flex-wrap:wrap; gap:19px; margin-top:20px; padding-top:15px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; }
+    .diagram .node[role=link]:focus { outline:none; filter:drop-shadow(0 0 3px var(--ink)); }
+    .legend { display:flex; justify-content:center; flex-wrap:wrap; gap:19px; margin-top:20px; padding-top:15px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
     .legend span { display:flex; align-items:center; gap:7px; }
-    .badge { display:inline-block; border-radius:5px; border:1px solid var(--line); padding:2px 8px; color:var(--muted); font-size:11px; font-weight:600; vertical-align:middle; }
-    .badge.proposed { background:#fef3c7; color:#713f12; border-color:transparent; }
-    .badge.agreed { background:#dbeafe; color:#1e3a8a; border-color:transparent; }
-    .badge.built { background:#dcfce7; color:#14532d; border-color:transparent; }
-    .badge.blocking { background:var(--red-bg); color:var(--red); border-color:transparent; }
-    .metadata { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:17px; }
+    .dot { width:7px; height:7px; flex:0 0 7px; border-radius:50%; display:inline-block; background:#d6a136; }
+    .dot.agreed { background:#5c8fec; } .dot.built { background:#43b484; }
+    .badge { font-size:13px; font-weight:650; margin-right:8px; }
+    .badge.blocking { color:var(--accent); }
+    .metadata { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; margin-bottom:12px; }
     .columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; }
-    .muted { color:var(--muted); } .empty { padding:22px; text-align:center; color:var(--muted); }
-    .finding { border-left:3px solid var(--red); padding:8px 14px; margin:14px 0; background:var(--red-bg); border-radius:0 5px 5px 0; overflow-wrap:anywhere; }
-    .finding code { font-size:11px; color:var(--muted); }
+    .muted,.empty { color:var(--muted); }
+    .finding { margin:10px 0; color:var(--accent); overflow-wrap:anywhere; }
+    .finding code { color:var(--muted); }
     .finding p { margin:2px 0 0; }
-    p { margin:0 0 12px; } p:last-child { margin-bottom:0; }
-    ul,ol { margin:5px 0 13px; padding-left:23px; } li { margin:4px 0; }
+    p { margin:0 0 10px; } p:last-child { margin-bottom:0; }
+    ul,ol { margin:5px 0 12px; padding-left:22px; } li { margin:3px 0; }
     code,pre { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; }
-    code { overflow-wrap:anywhere; } pre { padding:14px; background:var(--bg); border:1px solid var(--line); border-radius:7px; overflow:auto; white-space:pre-wrap; }
-    .markdown { overflow-wrap:anywhere; } .markdown h3,.markdown h4,.markdown h5 { margin:17px 0 8px; }
-    .question { padding:14px 0; border-bottom:1px solid var(--line); } .question:last-child { border:0; padding-bottom:0; }
-    .question:first-child { padding-top:0; } .question p { margin-bottom:5px; }
-    .source { font-size:11px; color:var(--muted); }
-    details summary { cursor:pointer; color:var(--muted); font-size:12px; } details[open] summary { margin-bottom:15px; }
-    .diagram-error { color:var(--red); }
-    @media(max-width:1050px) { main { padding:27px 24px 50px; } .header { align-items:flex-start; flex-direction:column; } .counts { justify-content:flex-start; } }
-    @media(max-width:650px) { .sidebar { position:static; width:100%; height:auto; padding:15px; border-right:0; border-bottom:1px solid var(--line); } .brand { padding:0 8px 10px; } #primary-nav { display:flex; flex-wrap:wrap; } #module-nav,.connection,.sidebar-note { display:none; } main { margin-left:0; padding:22px 16px 40px; } .columns { grid-template-columns:1fr; gap:12px; } .card { padding:18px; } }
+    code { overflow-wrap:anywhere; } pre { padding:12px; background:var(--wash); overflow:auto; white-space:pre-wrap; }
+    .markdown { overflow-wrap:anywhere; } .markdown h3,.markdown h4,.markdown h5 { margin:16px 0 6px; }
+    .question { padding:12px 0; border-bottom:1px solid var(--line); } .question:last-child { border:0; padding-bottom:0; }
+    .question:first-of-type { padding-top:0; } .question p { margin-bottom:3px; }
+    .question.changed { border-left:4px solid var(--ink); padding-left:11px; }
+    .source { font-size:13px; color:var(--muted); }
+    details summary { cursor:pointer; color:var(--muted); font-size:13px; } details[open] summary { margin-bottom:12px; }
+    .diagram-error { color:var(--accent); }
+    @media(max-width:1180px) { .sidebar { position:static; width:100%; height:auto; padding:12px 20px; border-right:0; border-bottom:1px solid var(--line); } .brand { display:inline; margin-right:14px; } #primary-nav { display:inline-flex; flex-wrap:wrap; gap:0 14px; } #module-nav,.sidebar-note { display:none; } .connection { display:inline; margin-left:14px; } main { margin-left:0; padding:20px 20px 40px; } }
+    @media(max-width:650px) { .columns { grid-template-columns:1fr; gap:12px; } }
   </style>
 </head>
 <body>
   <aside class="sidebar" aria-label="Design navigation">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">K</span>Kanon</div>
+    <div class="brand">Kanon</div>
     <nav id="primary-nav" class="nav" aria-label="Views"></nav>
     <nav id="module-nav" class="nav" aria-label="Modules"></nav>
-    <div id="connection" class="connection"><span class="dot"></span><span>Connecting…</span></div>
-    <p class="sidebar-note">Read-only view. Design with your agent in the repository.</p>
+    <div id="connection" class="connection"><span>Connecting…</span></div>
+    <p class="sidebar-note">The viewer writes nothing. Design with your agent in the repository.</p>
   </aside>
   <main>
-    <header class="header"><div><div class="eyebrow">System design</div><h1 id="system-name">Kanon</h1></div><div id="counts" class="counts"></div></header>
+    <header class="header"><h1 id="system-name">Kanon</h1><div id="purpose" class="lead markdown"></div><dl id="status" class="status"></dl></header>
     <div id="content" aria-live="polite"><p class="muted">Loading the design…</p></div>
   </main>
   <div id="reference-status" class="reference-status" role="status" aria-live="polite"></div>
@@ -106,10 +102,19 @@
     let renderQueue = Promise.resolve();
     let pendingScroll;
     let graphNumber = 0;
-    let flowAssets;
+    let helpers;               // /flow.js
+    let renderer;              // /viewer/flows.js
     let activeFlow;
+    let seen;                  // the flows and questions as the engineer last marked them seen
+    let times = new Map();     // when each difference from that first appeared
+    let changes = [];          // the differences, each with its time
+    const opened = new Set();  // inner flows shown in place
+    let agent = null;          // the coding agent that started the viewer, when it can be asked from the page
+    const picked = {};         // the step and the part chosen in the picture of a flow
+    // A time of day, with the date when it is not today.
+    const clock = (time = Date.now()) => new Date(time).toLocaleString('en-GB', { ...(new Date(time).toDateString() === new Date().toDateString() ? {} : { month: 'short', day: 'numeric' }), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const cites = question => helpers.citedSteps(question.text, model).length;
     let copyTimer;
-    const selectedSteps = new Map();
     const referenceButton = reference => `<button class="reference-button" data-copy="${escapeHTML(reference)}" aria-label="Copy ${escapeHTML(reference)}">${escapeHTML(reference)}</button>`;
     const rootFlows = () => {
       const referenced = new Set(model.flows.flatMap(flow => flow.steps.filter(step => step.flow).map(step => step.flow)));
@@ -213,36 +218,52 @@
       } catch (error) { host.innerHTML = `<div class="diagram-error"><p>Could not render this diagram: ${escapeHTML(error.message)}</p><pre>${escapeHTML(source)}</pre></div>`; }
     }
     function navigation(view) {
-      const primary = view.startsWith('flow/') ? 'flows' : view === 'map' ? 'overview' : view;
+      const primary = view.startsWith('flow') ? 'overview' : view;
+      const count = (total, word, many = word + 's') => `${total} ${total === 1 ? word : many}`;
+      const open = model.questions.filter(question => !question.checked);
+      const placed = open.filter(cites).length;
+      const kinds = { step: ['step'], gone: ['removed step'], stage: ['stage heading'], 'stage-gone': ['removed stage heading'], flow: ['new flow'], answered: ['answer'], asked: ['new question'], dropped: ['removed question'] };
+      const tally = Object.keys(kinds).map(kind => [kind, changes.filter(change => change.kind === kind).length]).filter(([, total]) => total);
+      const moment = `${seen.marked ? 'you marked it seen' : 'this window opened'} at ${clock(seen.when)}`;
+      const where = [...new Set(changes.flatMap(change => change.places).map(place => place.slice(0, place.lastIndexOf('.'))))];   // the flows that have a difference
       document.getElementById('system-name').textContent = model.name;
       document.title = `${model.name} · Kanon`;
-      document.getElementById('counts').innerHTML = ['modules','flows','slices'].map(key => `<span class="count"><strong>${model[key].length}</strong> ${key}</span>`).join('') + `<span class="count ${model.findings.length ? 'errors' : ''}"><strong>${model.findings.length}</strong> errors</span>`;
-      document.getElementById('primary-nav').innerHTML = ['Overview','Flows','Decisions','Questions','Slices'].map(label => `<a href="#${label.toLowerCase()}" ${primary === label.toLowerCase() ? 'aria-current="page"' : ''}>${label}</a>`).join('');
+      document.getElementById('purpose').innerHTML = view === 'overview' ? markdown(getSection(model.system, 'Purpose')?.text) : '';
+      document.getElementById('status').innerHTML = [
+        ['For you', open.length ? `<a class="act" href="#questions">${count(open.length, 'question')}</a> from your agent: ${placed} beside the step they cite, ${open.length - placed} that cite no step. Answer in the terminal, in your own words.` : 'no questions from your agent'],
+        ['Changed', changes.length ? `<button id="changed"><strong>${count(changes.length, 'change')}</strong></button> since ${moment}: ${tally.map(([kind, total]) => count(total, ...kinds[kind])).join(', ')}${where.length ? `, in ${where.map(name => `<a href="#flow/${encodeURIComponent(name)}">${escapeHTML(name)}</a>`).join(', ')}` : ''} · <button id="seen" title="Remove these marks and compare with the design as it is now">mark as seen</button>` : `<span class="muted">the steps, stage headings and questions in the design are as they were when ${moment}</span>`],
+        ['Design', model.findings.length ? `<a class="act" href="#overview">${count(model.findings.length, 'error')}</a> in the design files` : `${count(model.modules.length, 'module')}, ${count(model.flows.length, 'flow')}${model.slices.length ? ', ' + count(model.slices.length, 'slice') : ''}; no structural errors in the design files`],
+      ].map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join('');
+      document.getElementById('seen')?.addEventListener('click', () => { seen = baseline(true); times = new Map(); changes = []; remember(); scheduleRender(true); });
+      // The count goes to the first mark on this page. When this page has none, it goes to the first
+      // flow that has a difference, or to the questions when no difference has a place in a flow.
+      document.getElementById('changed')?.addEventListener('click', () => {
+        const first = document.querySelector('.changed');
+        if (first) { first.tabIndex = -1; first.focus({ preventScroll: true }); first.scrollIntoView({ block: 'center' }); }
+        else location.hash = where.length ? `flow/${encodeURIComponent(where[0])}` : 'questions';
+      });
+      const views = [['overview', 'Overview'], ['decisions', 'Decisions'], ['questions', 'Questions for you'], ...(model.slices.length ? [['slices', 'Slices']] : []), ['map', 'Module map']];
+      document.getElementById('primary-nav').innerHTML = views.map(([name, label]) => `<a href="#${name}" ${primary === name ? 'aria-current="page"' : ''}>${label}</a>`).join('');
       document.getElementById('module-nav').innerHTML = ['proposed','agreed','built'].map(status => {
         const modules = model.modules.filter(module => module.status === status);
-        return modules.length ? `<div class="nav-label">${status} · ${modules.length}</div>` + modules.map(module => `<a class="module-link" href="#module/${encodeURIComponent(module.name)}" ${view === `module/${module.name}` ? 'aria-current="page"' : ''}><span class="dot ${status}"></span><span>${escapeHTML(module.name)}</span></a>`).join('') : '';
+        return modules.length ? `<div class="nav-label">${status[0].toUpperCase() + status.slice(1)} modules (${modules.length})</div>` + modules.map(module => `<a class="module-link" href="#module/${encodeURIComponent(module.name)}" ${view === `module/${module.name}` ? 'aria-current="page"' : ''}>${escapeHTML(module.name)}</a>`).join('') : '';
       }).join('');
     }
     async function overview(showMap = false) {
       const roots = rootFlows();
       if (!showMap && roots.length) {
-        heading('Overview', roots.length === 1 ? 'The main flow of this system' : 'Choose a main flow', '<a href="#map">Module map</a>');
-        if (roots.length === 1) await flowsView(`#flow/${encodeURIComponent(roots[0].name)}`, true);
-        else {
-          const purpose = getSection(model.system, 'Purpose')?.text;
-          if (purpose) card(`<div class="markdown">${markdown(purpose)}</div>`);
-          for (const flow of roots) card(`<h3><a href="#flow/${encodeURIComponent(flow.name)}">${escapeHTML(flow.name)} ▸</a></h3><div class="markdown muted">${markdown(getSection(flow, 'Scenario')?.text)}</div>`);
-        }
+        flowsView(`#flow/${encodeURIComponent(roots[0].name)}`);
+        const loose = model.questions.filter(question => !question.checked && !cites(question));
+        const settled = changes.filter(change => ['answered', 'dropped'].includes(change.kind) && !change.places.length);
+        if (loose.length || settled.length) card(`<h3>Questions for you that cite no step (${loose.length})</h3>${loose.map(questionItem).join('')}${settled.map(settledItem).join('')}`);
         if (model.findings.length) card(`<h3>Design needs attention</h3>${model.findings.map(finding => `<div class="finding"><code>${escapeHTML(finding.file)}:${finding.line}</code><p>${escapeHTML(finding.message)}</p></div>`).join('')}`);
         const constraints = getSection(model.system, 'Constraints')?.text;
         if (constraints) card(`<details><summary>System constraints</summary><div class="markdown">${markdown(constraints)}</div></details>`);
         return;
       }
       const collapsed = model.modules.length > 10 && !showAll;
-      const title = heading('Overview', collapsed ? 'Actors and entry points · select a module to inspect it' : 'Modules and dependencies · select a module to inspect it', model.modules.length > 10 ? `<button id="zoom-toggle">${showAll ? 'Show actors' : 'Show all'}</button>` : '');
+      const title = heading(showMap ? 'Module map' : 'Overview', collapsed ? 'Actors and entry points · select a module to inspect it' : 'Modules and dependencies · select a module to inspect it', model.modules.length > 10 ? `<button id="zoom-toggle">${showAll ? 'Show actors' : 'Show all'}</button>` : '');
       title.querySelector('button')?.addEventListener('click', () => { showAll = !showAll; scheduleRender(true); });
-      const purpose = getSection(model.system, 'Purpose')?.text;
-      if (purpose) { const summary = document.createElement('div'); summary.className = 'markdown muted'; summary.style.marginBottom = '20px'; summary.innerHTML = markdown(purpose); content.append(summary); }
       const panel = card('', 'graph-card');
       if (!model.modules.length || (collapsed && !model.focusedNames.length)) panel.innerHTML = `<p class="empty">${model.modules.length ? 'No actor modules in this view. Choose Show all to see the system.' : 'No modules yet. Add the first module to your design.'}</p>`;
       else await graph(collapsed ? model.focusedMap : model.map, panel);
@@ -257,31 +278,26 @@
       heading(name, 'Module', referenceButton(`#${name}`));
       if (!module) { card('<p>This module has not been defined.</p><a href="#overview">Back to the overview</a>'); return; }
       const usedBy = model.modules.filter(item => item.uses.some(ref => ref.name === name));
-      card(`<div class="metadata">${badge(module.status, module.status)}${module.kind ? badge(module.kind) : ''}<span class="source">${escapeHTML(module.file)}</span></div><div class="columns"><div><h3>Uses</h3>${module.uses.length ? '<ul>' + module.uses.map(ref => `<li>${moduleLink(ref.name)}${ref.label ? ` — ${escapeHTML(ref.label)}` : ''} ${referenceButton(`#${name}>${ref.name}`)}</li>`).join('') + '</ul>' : '<p class="muted">No dependencies.</p>'}</div><div><h3>Used by</h3>${usedBy.length ? '<ul>' + usedBy.map(item => `<li>${moduleLink(item.name)}</li>`).join('') + '</ul>' : '<p class="muted">No dependents.</p>'}</div></div>`);
+      card(`<div class="metadata">${badge(module.status)}${module.kind ? badge(module.kind) : ''}<span class="source">${escapeHTML(module.file)}</span></div><div class="columns"><div><h3>Uses</h3>${module.uses.length ? '<ul>' + module.uses.map(ref => `<li>${moduleLink(ref.name)}${ref.label ? ` — ${escapeHTML(ref.label)}` : ''} ${referenceButton(`#${name}>${ref.name}`)}</li>`).join('') + '</ul>' : '<p class="muted">No dependencies.</p>'}</div><div><h3>Used by</h3>${usedBy.length ? '<ul>' + usedBy.map(item => `<li>${moduleLink(item.name)}</li>`).join('') + '</ul>' : '<p class="muted">No dependents.</p>'}</div></div>`);
       card(sections(module));
       const flows = model.flows.filter(flow => flow.modules.includes(name));
       const slices = model.slices.filter(slice => slice.modules.includes(name));
       card(`<div class="columns"><div><h3>Flows</h3>${flows.length ? flows.map(flow => `<p><a href="#flow/${encodeURIComponent(flow.name)}">${escapeHTML(flow.name)}</a></p>`).join('') : '<p class="muted">No flows yet.</p>'}</div><div><h3>Slices</h3>${slices.length ? slices.map(slice => `<p><a href="#slices">${escapeHTML(slice.name)}</a> ${badge(slice.done ? 'done' : 'open')}</p>`).join('') : '<p class="muted">No slices yet.</p>'}</div></div>`);
     }
-    async function flowsView(hash = null, fromOverview = false) {
-      if (!fromOverview) heading('Flows', 'Connected process blocks · open an authored inner flow with ▸', '<a href="#map">Module map</a>');
+    // The page of one flow. The main flows, which no other flow opens, are the tabs above it.
+    function flowsView(hash = null) {
       if (!model.flows.length) { card('<p class="empty">No flows yet.</p>'); return; }
-      const version = renderNumber;
-      const [helpers, renderer] = await flowAssets;
-      if (version !== renderNumber) return;
       const roots = rootFlows();
       const choices = roots.length ? roots : model.flows;
       let trail;
       try { trail = hash ? helpers.flowTrail(hash, model) : [{ flow: choices[0].name, step: null }]; }
       catch (error) { card(`<p>${escapeHTML(error.message)}</p><a href="#flows">Choose a flow</a>`); return; }
-      if (!fromOverview) {
+      if (choices.length > 1) {
         const tabs = document.createElement('nav'); tabs.className = 'flow-tabs'; tabs.setAttribute('aria-label', 'Main flows');
-        tabs.innerHTML = choices.map(flow => `<a href="#flow/${encodeURIComponent(flow.name)}" ${trail[0].flow === flow.name ? 'aria-current="page"' : ''}>${escapeHTML(flow.name)}</a>`).join(''); content.append(tabs);
+        tabs.innerHTML = choices.map((flow, index) => `<a href="#${index ? `flow/${encodeURIComponent(flow.name)}` : 'overview'}" ${trail[0].flow === flow.name ? 'aria-current="page"' : ''}>${escapeHTML(flow.name)}</a>`).join(''); content.append(tabs);
       }
       if (!roots.length) card('<p class="diagram-error">No main flow: every flow is referenced. Check the design for a nesting cycle.</p>');
-      const name = trail.at(-1).flow;
-      activeFlow = renderer.renderFlow(content, { model, trail, copy: copyReference, navigate: hash => { location.hash = hash; },
-        selected: selectedSteps.get(name), select: number => selectedSteps.set(name, number) });
+      activeFlow = renderer.renderFlow(content, { model, trail, changes, opened, picked, agent, copy: copyReference });
     }
     function decisionsView() {
       heading('Decisions', 'What was chosen and why');
@@ -290,14 +306,21 @@
     }
     function questionsView() {
       const questions = model.questions.filter(question => !question.checked).sort((a, b) => Number(b.blocks.length > 0) - Number(a.blocks.length > 0));
-      heading('Open questions', 'Blocking questions first · answers belong to the engineer');
-      if (!questions.length) { card('<p class="empty">No open questions.</p>'); return; }
-      card(questions.map(question => `<div class="question"><p>${question.blocks.length ? badge('blocking', 'blocking') + ' ' : ''}${escapeHTML(question.text)}</p><div class="source">${question.ownerType === 'module' ? moduleLink(question.owner) : escapeHTML(question.owner)} · ${escapeHTML(question.file)}:${question.line}${question.blocks.length ? ` · Blocks: ${question.blocks.map(escapeHTML).join(', ')}` : ''}</div></div>`).join(''));
+      const settled = changes.filter(change => ['answered', 'dropped'].includes(change.kind));
+      heading('Questions for you', `Asked by your agent in the design files${questions.some(question => question.blocks.length) ? ', blocking ones first' : ''}. Answer in the terminal, in your own words: the agent records your answer and ticks the question off.`);
+      if (questions.length || settled.length) card(questions.map(questionItem).join('') + settled.map(settledItem).join(''));
+      else card('<p class="empty">Your agent has no questions for you.</p>');
+    }
+    // An answered or removed question stays on the page until the design is marked as seen.
+    const settledItem = change => `<div class="question changed"><p class="muted"><strong>${change.kind === 'answered' ? 'Answered' : 'Removed'} ${escapeHTML(change.at)}</strong> ${inline(change.text)}</p></div>`;
+    function questionItem(question) {
+      const fresh = changes.find(change => change.kind === 'asked' && change.text === question.text);
+      return `<div class="question${fresh ? ' changed' : ''}"><p>${question.blocks.length ? badge('blocking', 'blocking') : ''}${inline(question.text)}</p><div class="source">${question.ownerType === 'module' ? moduleLink(question.owner) : escapeHTML(question.owner)} · ${escapeHTML(question.file)}:${question.line}${question.blocks.length ? ` · Blocks: ${question.blocks.map(escapeHTML).join(', ')}` : ''}${fresh ? ` · new at ${escapeHTML(fresh.at)}` : ''}</div></div>`;
     }
     function slicesView() {
       heading('Slices', 'One buildable piece at a time');
       if (!model.slices.length) card('<p class="empty">No slices yet.</p>');
-      for (const slice of model.slices) card(`<div class="view-heading"><h2>${escapeHTML(slice.name)}</h2>${badge(slice.done ? 'done' : 'open', slice.done ? 'built' : '')}</div><p class="source">Modules: ${slice.modules.length ? slice.modules.map(moduleLink).join(', ') : 'none selected'}</p>${sections(slice)}`);
+      for (const slice of model.slices) card(`<div class="view-heading"><h2>${escapeHTML(slice.name)}</h2>${badge(slice.done ? 'done' : 'open')}</div><p class="source">Modules: ${slice.modules.length ? slice.modules.map(moduleLink).join(', ') : 'none selected'}</p>${sections(slice)}`);
     }
     function scheduleRender(preserveScroll = false) {
       const version = ++renderNumber;
@@ -307,6 +330,7 @@
         if (!model || version !== renderNumber) return;
         let view;
         try { view = decodeURIComponent(location.hash.slice(1) || 'overview'); } catch { view = 'overview'; }
+        const held = preserveScroll && (document.activeElement?.id || document.activeElement?.getAttribute('aria-label'));
         activeFlow?.destroy(); activeFlow = undefined;
         content.replaceChildren(); navigation(view); configureMermaid();
         if (view === 'overview') await overview();
@@ -322,6 +346,8 @@
           document.querySelector('.sidebar').scrollTop = scroll.sidebar;
           window.scrollTo(scroll.x, scroll.y);
           pendingScroll = undefined;
+          // A live update redraws the page: give the keyboard focus back to the same control.
+          if (held) (document.getElementById(held) ?? [...document.querySelectorAll('[aria-label]')].find(node => node.getAttribute('aria-label') === held))?.focus({ preventScroll: true });
         }
       }).catch(error => {
         if (version !== renderNumber) return;
@@ -329,7 +355,29 @@
         pendingScroll = undefined;
       });
     }
-    function connection(live, label = live ? 'Live' : 'Reconnecting…') {
+    // "Changed" compares the design with a baseline: the flows and questions as this window first
+    // loaded them, or as the engineer last marked them seen. The window keeps one baseline for each
+    // design folder, also across a reload; nothing is written to the project. A difference keeps
+    // the time it first appeared for as long as it is there. While a file cannot be read in full,
+    // what the page then shows is not kept, so the times return when the file is whole again.
+    const baseline = marked => ({ designDir: model.designDir, flows: model.flows, questions: model.questions, marked, when: Date.now() });
+    const slot = () => `kanon-seen ${model.designDir}`;
+    function recall() {
+      seen = baseline(false); times = new Map();
+      try { const kept = JSON.parse(sessionStorage.getItem(slot())); times = new Map(kept.times); seen = kept.seen; } catch {}
+    }
+    function remember() { try { sessionStorage.setItem(slot(), JSON.stringify({ seen, times: [...times] })); } catch {} }
+    function compare() {
+      if (seen?.designDir !== model.designDir) recall();
+      let found;
+      try { found = helpers.differences(seen, model); }
+      catch { seen = baseline(false); found = []; }   // a kept baseline this page cannot read: start again
+      const now = new Map(found.map(change => [change.id, times.get(change.id) ?? Date.now()]));
+      if (!model.findings.some(finding => finding.code === 'parse')) times = now;
+      changes = found.map(change => ({ ...change, at: clock(now.get(change.id)) }));
+      remember();
+    }
+    function connection(live, label = live ? `Live · updated ${clock()}` : 'Reconnecting…') {
       const element = document.getElementById('connection');
       element.classList.toggle('offline', !live);
       element.lastElementChild.textContent = label;
@@ -341,10 +389,11 @@
     function connect() {
       if (unloaded) return;
       eventSource = new EventSource('/events');
-      eventSource.onopen = () => { backoff = 500; };
+      eventSource.onopen = () => { backoff = 500; agent = null; };   // a viewer that was started again says anew which agent it has
+      eventSource.addEventListener('agent', event => { try { agent = JSON.parse(event.data); } catch { agent = null; } });
       eventSource.addEventListener('model', event => {
         try {
-          model = JSON.parse(event.data); scheduleRender(true); connection(true);
+          model = JSON.parse(event.data); compare(); scheduleRender(true); connection(true);
         } catch (error) {
           if (!model) content.textContent = `Could not load the design: ${error.message}`;
           connection(false);
@@ -362,8 +411,7 @@
     });
     dark.addEventListener('change', () => scheduleRender(true));
     addEventListener('beforeunload', () => { unloaded = true; clearTimeout(reconnect); clearTimeout(copyTimer); activeFlow?.destroy(); eventSource?.close(); });
-    flowAssets = Promise.all([import('/flow.js'), import('/viewer/flows.js')]);
-    flowAssets.then(connect).catch(error => {
+    Promise.all([import('/flow.js'), import('/viewer/flows.js')]).then(loaded => { [helpers, renderer] = loaded; connect(); }).catch(error => {
       if (unloaded) return;
       content.textContent = `Could not load the viewer: ${error.message}. Reload to try again.`;
       connection(false, 'Reload required');

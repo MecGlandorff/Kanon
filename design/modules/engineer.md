@@ -1,5 +1,6 @@
 ---
 kind: human
+role: owns the system and decides
 status: agreed
 uses:
   - skill: talks to it in the host

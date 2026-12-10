@@ -1,5 +1,6 @@
 ---
 kind: store
+role: the design as files in the repository
 status: agreed
 ---
 ## Responsibility

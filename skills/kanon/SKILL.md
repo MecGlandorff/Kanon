@@ -84,7 +84,13 @@ On Windows use `scripts/kanon.ps1` with the same arguments. `view` keeps a
 local server running; stop its owning process with Ctrl+C when finished.
 Repeated invocations reuse that repository's server and open another view.
 Use `--no-open` to print its URL, or `--port N` to choose the starting port.
-The viewer is read-only; make design edits in the files.
+The viewer writes nothing; make design edits in the files. Add
+`--agent claude` or `--agent codex`, naming yourself, so the engineer can
+ask about a part in the page: the viewer then starts a separate run of you
+for each question, with tools that only read. With Claude Code the
+engineer can also have that run add the inside of a part to `design/` from
+the page; read such an addition with them like any other change before
+building on it.
 
 ## Files and flows
 
@@ -114,29 +120,47 @@ participants are the actors and components that interact with them.
 
 ### Readable references and nesting
 
-The viewer shows modules as `#module`, steps as `#flow.N`, and uses-edges as
-`#source>target`. When the engineer pastes an ID, resolve it to the corresponding
-module file, numbered flow step, or source module’s uses entry. Flow-level
-references name the flow file. Use the surrounding view or an explicit file
-path to resolve a module and flow that share a name; do not guess.
+The viewer lets the engineer copy modules as `#module`, steps as `#flow.N`,
+and uses-edges as `#source>target`. When the engineer pastes an ID, resolve
+it to the corresponding module file, numbered flow step, or source module’s
+uses entry. Flow-level references name the flow file. Use the surrounding
+view or an explicit file path to resolve a module and flow that share a
+name; do not guess.
 
 Use `(flow: name)` at the end of a transfer step to link to
 `design/flows/name.md`. Author the inner scenario from evidence or the
-engineer’s design; the viewer never invents one. Only referenced steps get a
-▸ control. Inner flows still name modules. Missing targets and nesting cycles
-are errors; shared inner flows are allowed. Main flows are derived from the
-absence of incoming references, with no extra frontmatter.
+engineer’s design; the viewer never invents one. Only a step with this
+reference opens an inner flow in the viewer. Inner flows still name modules.
+Missing targets and nesting cycles are errors; shared inner flows are
+allowed. Main flows are derived from the absence of incoming references,
+with no extra frontmatter.
 
-The viewer draws connected process blocks. Optional `### Block title`
-headings inside Steps group adjacent numbered steps; an optional paragraph
-before the first step supplies a short summary. Keep step numbers consecutive
-across headings. Grouping changes only the presentation and is not a subflow.
-Use these headings to keep the main view compact, with real step IDs on each
-block. Ungrouped flows render one block per step. Preserve IDs when rewording
-steps; explain that renumbering changes them.
+The viewer shows a flow first as a picture: a box for each module that takes
+part, a numbered arrow for each step between two modules, an arc for a loop,
+and notes on the left for what a `human` sends and gets. The engineer walks through it step by
+step. Give each module a `role:` of a few words in its frontmatter; it stands
+under the module's name in that picture. Write a request and its answer as
+two steps, and keep a main flow to the modules a newcomer must know: detail
+belongs in an inner flow.
+
+Under the picture the viewer draws the flow as boxes down the page, with every step visible.
+Optional `### Stage title` headings inside Steps group adjacent numbered
+steps into one box; an optional paragraph before the first step supplies a
+short summary. Keep step numbers consecutive across headings. Grouping
+changes only the presentation and is not a subflow. Use these headings to
+name the stages of a flow. Ungrouped flows render one box per step. Preserve
+IDs when rewording steps; explain that renumbering changes them.
+
+The viewer shows an open question beside every step whose ID it cites, as in
+`See #flow.3.`; every open question is also on the Questions for you page.
+Keep each question on one line, cite the step it is about, and update the
+citation when that step is renumbered or removed. When a question is
+answered, keep its wording and add the answer after it. The viewer also
+marks what changed in steps, stage headings and questions since the engineer
+last marked the design as seen, or since the window opened.
 
 Open a particular flow with `kanon view flow/name`. The overview shows the
-single main flow or offers a choice of main flows. `kanon view map` retains
+first main flow by file name, with a tab for each main flow. `kanon view map` retains
 the module dependency map. Keep the same viewer window during edits.
 
 ## Trust

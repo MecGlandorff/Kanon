@@ -250,9 +250,13 @@ export function parseDesign(designDirectory = resolve('design')) {
       document.problems.push({ file: document.file, line: document.fieldLines.status, message: 'status must be proposed, agreed, or built' });
       status = 'proposed';
     }
-    const kind = document.frontmatter.kind ?? '';
-    if (typeof kind !== 'string') document.problems.push({ file: document.file, line: document.fieldLines.kind, message: 'kind must be a scalar' });
-    model.modules.push({ ...document, name, status, kind: typeof kind === 'string' ? kind : '', uses: references(document, 'uses', true) });
+    // kind sets the shape of a part and where it stands; role is the one line under its name in a picture.
+    const [kind, role] = ['kind', 'role'].map(field => {
+      const value = document.frontmatter[field] ?? '';
+      if (typeof value !== 'string') document.problems.push({ file: document.file, line: document.fieldLines[field], message: `${field} must be a scalar` });
+      return typeof value === 'string' ? value : '';
+    });
+    model.modules.push({ ...document, name, status, kind, role, uses: references(document, 'uses', true) });
     collect(document, name, 'module');
   }
   for (const relative of files('flows')) {
